@@ -555,6 +555,151 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     available: true,
     featured: true,
   },
+  {
+    id: "classic-margherita-pizza",
+    name: "Classic Margherita Pizza",
+    category: "Pizza & Flatbreads",
+    description:
+      "A crisp, golden pizza topped with tomato, mozzarella and fresh basil.",
+    price: 6200,
+    image:
+      "https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Size",
+        values: ["Regular", "Large"],
+        prices: { Regular: 0, Large: 1800 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "spicy-tuna-sushi-rolls",
+    name: "Spicy Tuna Sushi Rolls",
+    category: "Starters",
+    description:
+      "Fresh tuna and seasoned rice rolled with a gentle chilli kick.",
+    price: 7200,
+    image:
+      "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Portion",
+        values: ["6 pcs", "12 pcs"],
+        prices: { "6 pcs": 0, "12 pcs": 2400 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "thai-coconut-curry",
+    name: "Thai Coconut Curry",
+    category: "Rice & Bowls",
+    description:
+      "A fragrant coconut curry with vegetables, fresh herbs and steamed rice.",
+    price: 6500,
+    image:
+      "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Protein",
+        values: ["Chicken", "Vegetable"],
+        prices: { Chicken: 0, Vegetable: 0 },
+      },
+      {
+        label: "Heat",
+        values: ["Mild", "Hot"],
+        prices: { Mild: 0, Hot: 0 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "crispy-fish-tacos",
+    name: "Crispy Fish Tacos",
+    category: "Starters",
+    description:
+      "Crispy fish, crunchy slaw and bright salsa tucked into warm tortillas.",
+    price: 5800,
+    image:
+      "https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Portion",
+        values: ["2 tacos", "3 tacos"],
+        prices: { "2 tacos": 0, "3 tacos": 1600 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "beef-lasagna",
+    name: "Slow-Baked Beef Lasagna",
+    category: "Pasta & Noodles",
+    description:
+      "Layers of pasta, rich beef ragù and bubbling cheese, baked until golden.",
+    price: 6800,
+    image:
+      "https://images.unsplash.com/photo-1574894709920-11b28e7367e3?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Portion",
+        values: ["Regular", "Large"],
+        prices: { Regular: 0, Large: 1700 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "lemon-herb-salmon",
+    name: "Lemon Herb Salmon",
+    category: "Grills",
+    description:
+      "Grilled salmon with lemon, garden herbs and seasonal greens.",
+    price: 8200,
+    image:
+      "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Side",
+        values: ["Seasonal greens", "Steamed rice"],
+        prices: { "Seasonal greens": 0, "Steamed rice": 0 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "classic-tiramisu",
+    name: "Classic Tiramisu",
+    category: "Desserts",
+    description:
+      "Espresso-soaked layers with mascarpone cream and a dusting of cocoa.",
+    price: 3200,
+    image:
+      "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=900&q=85",
+    options: [],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "blueberry-cheesecake",
+    name: "Blueberry Cheesecake",
+    category: "Desserts",
+    description:
+      "Creamy baked cheesecake finished with a bright blueberry topping.",
+    price: 3000,
+    image:
+      "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=900&q=85",
+    options: [],
+    available: true,
+    featured: false,
+  },
 ];
 
 let seedPromise: Promise<void> | undefined;

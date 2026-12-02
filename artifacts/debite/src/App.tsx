@@ -42,6 +42,7 @@ const useCart = () => {
 
 const naira = (amount: number) => `₦${amount.toLocaleString('en-NG')}`;
 const foodImagePath = (photoId: string) => `${import.meta.env.BASE_URL}images/food/${photoId}.webp`;
+const peopleImagePath = (fileName: string) => `${import.meta.env.BASE_URL}images/people/${fileName}`;
 const localFoodImage = (image: string | null | undefined) => {
   const photoId = image?.match(/^https?:\/\/images\.unsplash\.com\/photo-([a-z0-9-]+)/i)?.[1];
   return photoId ? foodImagePath(photoId) : image ?? undefined;
@@ -57,7 +58,59 @@ const statuses: OrderStatus[] = ['received', 'confirmed', 'preparing', 'ready', 
 const cancellableStatuses: OrderStatus[] = ['received', 'confirmed'];
 type KitchenOrderStatus = Exclude<OrderStatus, 'cancelled'>;
 type KitchenAdminOrderStatus = Exclude<AdminOrderStatus, 'cancelled'>;
+type ActiveOrderReference = { orderId: string; phone: string };
+const ACTIVE_ORDER_STORAGE_KEY = 'debite.active-order.v1';
 const queryClient = new QueryClient();
+
+function readActiveOrderReference(): ActiveOrderReference | null {
+  try {
+    const saved = window.localStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
+    if (!saved) return null;
+    const value: unknown = JSON.parse(saved);
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'orderId' in value &&
+      typeof value.orderId === 'string' &&
+      value.orderId.length > 0 &&
+      'phone' in value &&
+      typeof value.phone === 'string' &&
+      value.phone.length > 0
+    ) {
+      return { orderId: value.orderId, phone: value.phone };
+    }
+    window.localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+    console.error('Saved order tracking details are invalid and were removed.');
+    return null;
+  } catch (error) {
+    console.error('Could not read saved order tracking details from this device.', error);
+    return null;
+  }
+}
+
+function saveActiveOrderReference(reference: ActiveOrderReference): boolean {
+  try {
+    window.localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(reference));
+    return true;
+  } catch (error) {
+    console.error('Could not save order tracking details on this device.', error);
+    return false;
+  }
+}
+
+function clearActiveOrderReference(orderId?: string) {
+  try {
+    const saved = readActiveOrderReference();
+    if (orderId && saved && saved.orderId !== orderId) return;
+    window.localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+  } catch (error) {
+    console.error('Could not clear saved order tracking details from this device.', error);
+  }
+}
+
+function isTerminalOrderStatus(status: OrderStatus) {
+  return status === 'completed' || status === 'cancelled';
+}
 
 function Header() {
   const [open, setOpen] = useState(false);
@@ -125,11 +178,11 @@ function Header() {
 function Footer() {
   return <footer className="mt-20 bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]">
     <div className="container-shell grid gap-12 py-14 md:grid-cols-[1.3fr_.8fr_.8fr]">
-      <div><img src={logoPath} alt="De•Bite" className="mb-5 h-16 w-16 object-contain" /><p className="display max-w-sm text-3xl">Good food. No fuss.<br /><span className="text-[hsl(var(--secondary))]">Made with care.</span></p><p className="mt-5 max-w-xs text-sm leading-6 text-[hsl(var(--primary-foreground)/.66)]">A Lagos kitchen serving fresh, bold food with restaurant-level care.</p></div>
+      <div><img src={logoPath} alt="De•Bite" className="mb-5 h-16 w-16 object-contain" /><p className="display max-w-sm text-3xl">Good food. No fuss.<br /><span className="text-[hsl(var(--secondary))]">Made with care.</span></p><p className="mt-5 max-w-xs text-sm leading-6 text-[hsl(var(--primary-foreground)/.66)]">Comforting classics and global flavours, prepared fresh and made to be shared.</p></div>
       <div><p className="eyebrow !text-[hsl(var(--secondary))]">Explore</p><div className="mt-4 flex flex-col gap-3 text-sm text-[hsl(var(--primary-foreground)/.75)]"><Link href="/menu" data-testid="link-footer-menu" className="hover:text-[hsl(var(--secondary))]">Menu</Link><Link href="/about" data-testid="link-footer-about" className="hover:text-[hsl(var(--secondary))]">Our story</Link><Link href="/faq" data-testid="link-footer-faq" className="hover:text-[hsl(var(--secondary))]">FAQs</Link><Link href="/track" data-testid="link-footer-track" className="hover:text-[hsl(var(--secondary))]">Track order</Link></div></div>
       <div><p className="eyebrow !text-[hsl(var(--secondary))]">Find us</p><div className="mt-4 space-y-3 text-sm text-[hsl(var(--primary-foreground)/.75)]"><p className="flex gap-2"><MapPin size={16} className="mt-0.5 shrink-0 text-[hsl(var(--secondary))]" /> Lagos, Nigeria</p><p className="flex gap-2"><Clock3 size={16} className="mt-0.5 shrink-0 text-[hsl(var(--secondary))]" /> Mon–Sat · 10:00–21:00<br />Sun · 12:00–20:00</p><a href="tel:08124379140" data-testid="link-footer-phone" className="flex gap-2 hover:text-[hsl(var(--secondary))]"><Phone size={16} className="text-[hsl(var(--secondary))]" /> 0812 437 9140</a></div></div>
     </div>
-    <div className="container-shell flex flex-col justify-between gap-3 border-t border-[hsl(var(--primary-foreground)/.13)] py-5 text-xs text-[hsl(var(--primary-foreground)/.48)] sm:flex-row"><span>© 2024 De•Bite Kitchen. Made in Lagos.</span><div className="flex gap-5"><Link href="/privacy" data-testid="link-footer-privacy">Privacy</Link><Link href="/terms" data-testid="link-footer-terms">Terms</Link><a href="https://instagram.com" data-testid="link-instagram" className="flex items-center gap-1"><Instagram size={14} /> Instagram</a></div></div>
+    <div className="container-shell flex flex-col justify-between gap-3 border-t border-[hsl(var(--primary-foreground)/.13)] py-5 text-xs text-[hsl(var(--primary-foreground)/.48)] sm:flex-row"><span>© 2024 De•Bite Kitchen. Made with care.</span><div className="flex gap-5"><Link href="/privacy" data-testid="link-footer-privacy">Privacy</Link><Link href="/terms" data-testid="link-footer-terms">Terms</Link><a href="https://instagram.com" data-testid="link-instagram" className="flex items-center gap-1"><Instagram size={14} /> Instagram</a></div></div>
   </footer>;
 }
 
@@ -155,69 +208,30 @@ const HERO_SLIDES = [
   {
     url: foodImagePath('1544025162-d76694265947'),
     alt: 'A chargrilled steak platter with roasted vegetables',
-    title: 'Smoky Grills & Flame-Cooked Favourites',
+    title: 'Fire-Grilled Favourites',
   },
   {
     url: foodImagePath('1512058564366-18510be2db19'),
     alt: 'A colourful rice dish with vegetables and herbs',
-    title: 'Savoury Rice Bowls & Spice',
+    title: 'Colourful Bowls & Bright Flavours',
   },
   {
     url: foodImagePath('1603133872878-684f208fb84b'),
     alt: 'De•Bite wok-tossed vegetable fried rice with fresh ingredients',
-    title: 'Wok-Tossed Fried Rice Specials',
+    title: 'Wok-Fried Classics',
   },
   {
     url: foodImagePath('1601050690117-94f5f6fa8bd7'),
     alt: 'De•Bite golden crispy samosa platter and herb dips',
-    title: 'Crispy Starters & Savoury Pastries',
+    title: 'Crispy Bites to Share',
   },
 ];
 
 function HeroSection() {
   const [activeSlide, setActiveSlide] = useState(0);
 
-  useEffect(() => {
-    HERO_SLIDES.forEach((slide) => {
-      const img = new Image();
-      img.src = slide.url;
-    });
-  }, []);
-
-  useEffect(() => {
-    // Autoplay pauses for reduced-motion users (CSS already disables the fade) and
-    // whenever the tab is hidden, then resumes on return.
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let interval: ReturnType<typeof setInterval> | null = null;
-    const stop = () => { if (interval) { clearInterval(interval); interval = null; } };
-    const start = () => {
-      if (interval || prefersReducedMotion.matches || document.hidden) return;
-      interval = setInterval(() => setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length), 5000);
-    };
-    const onVisibility = () => { if (document.hidden) stop(); else start(); };
-    start();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => { stop(); document.removeEventListener('visibilitychange', onVisibility); };
-  }, []);
-
   return (
     <section className="relative overflow-hidden bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]">
-      {/* Rotating background image slideshow */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-        {HERO_SLIDES.map((slide, index) => (
-          <img
-            key={slide.url}
-            src={slide.url}
-            alt={slide.alt}
-            className={`hero-bg-slide ${index === activeSlide ? 'hero-slide-active' : 'hero-slide-inactive'}`}
-            loading={index === 0 ? 'eager' : 'lazy'}
-            decoding={index === 0 ? 'sync' : 'async'}
-            fetchPriority={index === 0 ? 'high' : 'low'}
-          />
-        ))}
-      </div>
-
-      {/* Dark gradient & atmospheric vignettes for pristine text contrast */}
       <div className="absolute inset-0 bg-gradient-to-r from-[hsl(var(--primary)/.96)] via-[hsl(var(--primary)/.86)] to-[hsl(var(--primary)/.68)] pointer-events-none" />
       <div className="absolute inset-0 bg-gradient-to-t from-[hsl(var(--primary))] via-transparent to-[hsl(var(--primary)/.6)] pointer-events-none" />
       <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[hsl(var(--secondary)/.2)] blur-3xl pointer-events-none" />
@@ -225,13 +239,13 @@ function HeroSection() {
 
       <div className="container-shell relative z-10 grid min-h-[590px] items-center gap-10 py-12 md:grid-cols-[1fr_.78fr] md:py-16">
         <div className="relative z-10 animate-rise">
-          <p className="eyebrow !text-[hsl(var(--secondary))]">Lagos, from our kitchen to yours</p>
+          <p className="eyebrow !text-[hsl(var(--secondary))]">Good food, from every corner</p>
           <h1 className="display mt-5 max-w-2xl text-6xl leading-[.91] sm:text-8xl">
-            The good stuff<br />
-            <span className="text-[hsl(var(--secondary))]">is here.</span>
+            Good food<br />
+            <span className="text-[hsl(var(--secondary))]">knows no borders.</span>
           </h1>
           <p className="mt-6 max-w-md text-base leading-7 text-[hsl(var(--primary-foreground)/.78)]">
-            Fresh, bold food made with care — prepared to order and delivered when you want it.
+            Explore comforting classics and globally inspired favourites, freshly made for your table.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/menu" data-testid="link-hero-order" className="btn-primary">
@@ -248,11 +262,10 @@ function HeroSection() {
             <span className="hidden sm:flex items-center gap-2">
               <ShieldCheck size={15} className="text-[hsl(var(--secondary))]" /> Payment on WhatsApp
             </span>
-            {/* Live slideshow indicator pill */}
             <div className="flex items-center gap-2 rounded-full bg-[hsl(var(--primary)/.65)] px-3 py-1.5 backdrop-blur-md border border-[hsl(var(--primary-foreground)/.15)] text-[11px]">
               <span className="mono font-bold text-[hsl(var(--secondary))]">0{activeSlide + 1} / 0{HERO_SLIDES.length}</span>
               <span className="text-[hsl(var(--primary-foreground)/.35)]">|</span>
-              <span className="text-[hsl(var(--primary-foreground)/.85)] hidden sm:inline">{HERO_SLIDES[activeSlide].title}</span>
+              <span className="text-[hsl(var(--primary-foreground)/.85)] hidden sm:inline">Choose a flavour</span>
               <div className="flex gap-1.5 ml-1">
                 {HERO_SLIDES.map((_, i) => (
                   <button
@@ -270,20 +283,39 @@ function HeroSection() {
         </div>
 
         <div className="hero-art relative mx-auto flex max-w-[420px] items-center justify-center">
-          <div className="hero-ring absolute h-[310px] w-[310px] rounded-full border border-[hsl(var(--secondary)/.4)] sm:h-[390px] sm:w-[390px]" />
-          <div className="hero-ring absolute h-[250px] w-[250px] rounded-full border border-dashed border-[hsl(var(--secondary)/.25)] [animation-direction:reverse] sm:h-[320px] sm:w-[320px]" />
-          <figure className="hero-feature">
-            <img src={HERO_SLIDES[activeSlide].url} alt={HERO_SLIDES[activeSlide].alt} fetchPriority="high" />
-            <div className="hero-feature-shade" />
-            <span className="hero-feature-badge"><Sparkles size={14} /> From our Lagos kitchen</span>
-            <figcaption>
-              <p className="eyebrow !text-[hsl(var(--secondary))]">A taste of De•Bite</p>
-              <p className="display mt-2 text-3xl leading-tight">{HERO_SLIDES[activeSlide].title}</p>
-            </figcaption>
-          </figure>
-          <div className="hero-brand-seal">
-            <img src={logoPath} alt="" />
-            <span>Made with<br />care</span>
+          <div className="hero-ring hero-ring-outer" aria-hidden="true" />
+          <div className="hero-ring hero-ring-inner" aria-hidden="true" />
+          <div className="hero-food-stack" role="group" aria-label="Featured dishes">
+            <div className="hero-food-stack-heading">
+              <p className="eyebrow !text-[hsl(var(--secondary))]">A world of flavour</p>
+              <p>Pick a card to explore</p>
+            </div>
+            {HERO_SLIDES.map((slide, index) => (
+              <button
+                key={slide.url}
+                type="button"
+                aria-pressed={index === activeSlide}
+                aria-label={`Feature ${slide.title}`}
+                onClick={() => setActiveSlide(index)}
+                className={`hero-food-card ${index === activeSlide ? 'is-active' : ''}`}
+              >
+                <span className="hero-food-card-image">
+                  <img
+                    src={slide.url}
+                    alt=""
+                    loading={index === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    fetchPriority={index === 0 ? 'high' : 'low'}
+                  />
+                </span>
+                <span className="hero-food-card-shade" aria-hidden="true" />
+                <span className="hero-food-card-number">FLAVOUR 0{index + 1}</span>
+                <span className="hero-food-card-copy">
+                  <span className="display hero-food-card-title">{slide.title}</span>
+                  <ArrowRight className="hero-food-card-arrow" size={18} aria-hidden="true" />
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -292,7 +324,7 @@ function HeroSection() {
         <div className="flex items-center justify-between text-xs text-[hsl(var(--primary-foreground)/.6)]">
           <span>Fresh. Bold. Delivered.</span>
           <span className="hidden sm:block">Made with Care. Served with Pride.</span>
-          <span className="mono">EST. LAGOS / 2024</span>
+          <span className="mono">FLAVOURS TO SHARE · EST. 2024</span>
         </div>
       </div>
     </section>
@@ -497,7 +529,7 @@ function HowItWorksSection() {
 function Home() {
   const menu = useListMenu({ query: { queryKey: getListMenuQueryKey() } });
   const [activeCategory, setActiveCategory] = useState('All');
-  const categories = ['All', 'Starters', 'Rice & Bowls', 'Grills', 'Sides', 'Drinks'];
+  const categories = ['All', 'Rice & Bowls', 'Grills', 'Pasta & Noodles', 'Burgers', 'Pizza & Flatbreads'];
 
   const items = menu.data ?? [];
   const filtered = items.filter((item) => {
@@ -530,15 +562,15 @@ function Home() {
               {categories.map((cat, index) => {
                 const CategoryIcon = cat === 'All'
                   ? Sparkles
-                  : cat === 'Starters'
-                    ? Soup
-                    : cat === 'Rice & Bowls'
+                  : cat === 'Rice & Bowls'
                       ? Utensils
                       : cat === 'Grills'
                         ? Flame
-                        : cat === 'Sides'
-                          ? PackageCheck
-                          : Coffee;
+                        : cat === 'Pasta & Noodles'
+                          ? Coffee
+                          : cat === 'Burgers'
+                            ? Soup
+                            : Flame;
                 return (
                   <button
                     type="button"
@@ -566,7 +598,7 @@ function Home() {
             <div>
               <p className="eyebrow mb-3">{activeCategory === 'All' ? 'A little taste of everything' : `A little taste of ${activeCategory.toLowerCase()}`}</p>
               <h2 className="display home-featured-title">Made for the <span>craving.</span></h2>
-              <p className="home-featured-copy">From bright plates to smoky grills and the dishes that need no introduction.</p>
+              <p className="home-featured-copy">From vibrant bowls and fire-grilled plates to pasta, burgers and shareable bites.</p>
             </div>
             <Link href="/menu" data-testid="link-featured-menu" className="home-featured-link">
               Browse full menu <ArrowRight size={16} aria-hidden="true" />
@@ -634,7 +666,8 @@ function Home() {
               />
             </div>
             <div className="promise-cta mt-8">
-              <div>
+              <img src={foodImagePath('1512621776951-a57141f2eefd')} alt="" aria-hidden="true" loading="lazy" decoding="async" className="promise-cta-image" />
+              <div className="promise-cta-copy">
                 <p className="eyebrow !text-[hsl(var(--secondary))]">From our kitchen to yours</p>
                 <h3 className="display mt-2 text-3xl sm:text-4xl">Ready to find your new favourite?</h3>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-[hsl(var(--primary-foreground)/.72)]">
@@ -651,40 +684,43 @@ function Home() {
         {/* Section 5: Customer Reviews / Testimonials */}
         <section data-reveal className="container-shell py-20">
           <SectionTitle
-            eyebrow="Loved in Lagos"
+            eyebrow="Good food brings us together"
             title="What our customers say."
-            copy="Real feedback from neighbours who enjoy honest, flavourful food done right."
+            copy="A few kind words from people who love a generous plate and a little extra care."
           />
           <div className="grid gap-6 md:grid-cols-3">
             <article className="testimonial-card">
+              <div className="testimonial-photo"><img src={peopleImagePath('testimonial-chioma.jpg')} alt="" loading="lazy" decoding="async" /><span>Dinner done right</span></div>
               <div className="testimonial-card-body">
                 <div className="mb-3 flex items-center gap-1 text-[hsl(var(--secondary))]">
                   {[...Array(5)].map((_, i) => <Star key={i} size={15} fill="currentColor" />)}
                 </div>
                 <p className="text-sm leading-7 text-[hsl(var(--foreground)/.85)] italic">
-                  “The chargrilled steak and jollof rice arrived steaming hot in Lekki Phase 1. Cleanest packaging I’ve seen in Lagos — no leaks and incredible flavour.”
+                  “The chargrilled steak arrived beautifully hot, and the thoughtful packaging kept everything perfect. The flavours were incredible.”
                 </p>
                 <div className="testimonial-attribution mt-auto flex items-center justify-between border-t border-[hsl(var(--border)/.6)] pt-4">
-                  <span className="text-sm font-bold">Chioma A.</span>
-                  <span className="text-xs text-[hsl(var(--muted-foreground))]">Lekki Phase 1</span>
+                  <span className="text-sm font-bold">Alice Morgan</span>
+                  <span className="text-xs text-[hsl(var(--muted-foreground))]">Dinner at home</span>
                 </div>
               </div>
             </article>
             <article className="testimonial-card">
+              <div className="testimonial-photo"><img src={peopleImagePath('testimonial-babatunde.jpg')} alt="" loading="lazy" decoding="async" /><span>Fast, easy ordering</span></div>
               <div className="testimonial-card-body">
                 <div className="mb-3 flex items-center gap-1 text-[hsl(var(--secondary))]">
                   {[...Array(5)].map((_, i) => <Star key={i} size={15} fill="currentColor" />)}
                 </div>
                 <p className="text-sm leading-7 text-[hsl(var(--foreground)/.85)] italic">
-                  “Ordering through WhatsApp took literally 30 seconds. The food was delivered to Victoria Island within 45 minutes and the suya spice was on point.”
+                  “Ordering was effortless, delivery was right on time, and the seasoning was spot on. I’ll definitely be back for another bowl.”
                 </p>
                 <div className="testimonial-attribution mt-auto flex items-center justify-between border-t border-[hsl(var(--border)/.6)] pt-4">
-                  <span className="text-sm font-bold">Babatunde O.</span>
-                  <span className="text-xs text-[hsl(var(--muted-foreground))]">Victoria Island</span>
+                  <span className="text-sm font-bold">Daniel Parker</span>
+                  <span className="text-xs text-[hsl(var(--muted-foreground))]">Lunch break</span>
                 </div>
               </div>
             </article>
             <article className="testimonial-card">
+              <div className="testimonial-photo"><img src={peopleImagePath('testimonial-stephanie.jpg')} alt="" loading="lazy" decoding="async" /><span>Friday office favourite</span></div>
               <div className="testimonial-card-body">
                 <div className="mb-3 flex items-center gap-1 text-[hsl(var(--secondary))]">
                   {[...Array(5)].map((_, i) => <Star key={i} size={15} fill="currentColor" />)}
@@ -693,8 +729,8 @@ function Home() {
                   “Generous portions, tender meat and zero shortcuts. The crispy samosas and fried rice are our team's go-to for Friday office lunch.”
                 </p>
                 <div className="testimonial-attribution mt-auto flex items-center justify-between border-t border-[hsl(var(--border)/.6)] pt-4">
-                  <span className="text-sm font-bold">Stephanie E.</span>
-                  <span className="text-xs text-[hsl(var(--muted-foreground))]">Ikoyi</span>
+                  <span className="text-sm font-bold">Sophie Bennett</span>
+                  <span className="text-xs text-[hsl(var(--muted-foreground))]">Friday gathering</span>
                 </div>
               </div>
             </article>
@@ -737,8 +773,9 @@ function Home() {
 
         {/* Preserved dinner plans CTA */}
         <section data-reveal className="container-shell pb-20">
-          <div className="rounded-[2rem] bg-[hsl(var(--accent))] px-6 py-12 text-[hsl(var(--primary-foreground))] sm:px-12">
-            <div className="grid items-end gap-8 md:grid-cols-[1fr_auto]">
+          <div className="dinner-cta">
+            <img src={foodImagePath('1555939594-58d7cb561ad1')} alt="" aria-hidden="true" loading="lazy" decoding="async" className="dinner-cta-image" />
+            <div className="dinner-cta-copy">
               <div>
                 <p className="eyebrow !text-[hsl(var(--primary))]">Dinner plans, sorted</p>
                 <h2 className="display mt-3 max-w-2xl text-5xl leading-[.95] sm:text-6xl">Come hungry.<br />Leave it to us.</h2>
@@ -861,12 +898,13 @@ function MenuPage() {
           <div className="menu-page-intro-copy">
             <p className="eyebrow menu-page-eyebrow">The menu</p>
             <h1 className="display menu-page-title">Proper food.<br /><span>No shortcuts.</span></h1>
-            <p className="menu-page-copy">A generous, flavour-first menu of well-loved favourites and De•Bite signatures. Pick a category, then make it yours.</p>
+            <p className="menu-page-copy">A flavour-first menu of comforting classics and global favourites, from fresh bowls and pasta to burgers and fire-grilled plates.</p>
             <a href="#menu-results" className="menu-page-link">
               Explore the menu <ArrowRight size={16} aria-hidden="true" />
             </a>
           </div>
           <div className="menu-hero-orbit" aria-hidden="true">
+            <img src={foodImagePath('1525351484163-7529414344d8')} alt="" className="menu-hero-image" />
             <div className="menu-hero-seal">
               <Utensils size={38} strokeWidth={1.4} />
               <span>Made with care</span>
@@ -955,7 +993,9 @@ function CheckoutPage() {
   const [orderType, setOrderType] = useState<'delivery' | 'pickup'>('delivery');
   const [form, setForm] = useState({ name: '', phone: '', address: '' });
   const createOrder = useCreateOrder();
+  const { toast } = useToast();
   const [sentOrder, setSentOrder] = useState<Order | null>(null);
+  const [trackingReferenceSaved, setTrackingReferenceSaved] = useState(false);
   const deliveryFee = orderType === 'pickup' || total >= 15000 ? 0 : 1000;
   const orderTotal = total + deliveryFee;
   const update = (key: keyof typeof form, value: string) => setForm((old) => ({ ...old, [key]: value }));
@@ -964,6 +1004,11 @@ function CheckoutPage() {
     const data: OrderInput = { customerName: form.name.trim(), phone: form.phone.trim(), orderType, address: orderType === 'delivery' ? form.address.trim() : null, lines: cart.map((line) => ({ itemId: line.item.id, name: line.item.name, quantity: line.quantity, unitPrice: line.unitPrice, customizations: line.customizations })), subtotal: total, deliveryFee, total: orderTotal };
     createOrder.mutate({ data }, { onSuccess: (order) => {
       setSentOrder(order);
+      const savedReference = saveActiveOrderReference({ orderId: order.id, phone: order.phone });
+      setTrackingReferenceSaved(savedReference);
+      if (!savedReference) {
+        toast({ title: 'Order saved', description: 'Keep your order ID and phone number handy; this device could not save your tracking details.' });
+      }
       clearCart();
       const detailLines = cart.map((line) => {
         const choices = Object.values(line.customizations).join(', ');
@@ -999,20 +1044,66 @@ function CheckoutPage() {
       window.open(`https://wa.me/2348124379140?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
     }});
   };
-  if (sentOrder) return <Shell><main className="container-shell py-20"><div className="mx-auto max-w-xl rounded-[2rem] border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-8 text-center shadow-[var(--shadow-md)] sm:p-12"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[hsl(var(--secondary)/.22)] text-[hsl(var(--primary))]"><BadgeCheck size={32} /></div><p className="eyebrow mt-7">Order received</p><h1 className="display mt-3 text-5xl">You’re almost there.</h1><p className="mt-4 leading-7 text-[hsl(var(--muted-foreground))]">Your order <strong>{sentOrder.id}</strong> is saved. Complete the handoff in WhatsApp so we can confirm your kitchen time.</p><p className="mt-4 text-sm leading-6 text-[hsl(var(--muted-foreground))]">Keep your order ID and phone number handy. You’ll use both on the Track order page to check your progress.</p><div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center"><a href={`https://wa.me/2348124379140?text=${encodeURIComponent(`Hello De•Bite 👋 Following up on order ${sentOrder.id}.`)}`} target="_blank" rel="noreferrer" data-testid="link-reopen-whatsapp" className="btn-primary"><MessageCircle size={17} /> Open WhatsApp</a><Link href="/track" data-testid="link-track-new-order" className="btn-ink">Track order</Link></div></div></main></Shell>;
-  return <Shell><main className="container-shell pb-20 pt-14"><div className="mb-10"><p className="eyebrow mb-3">Almost home</p><h1 className="display text-5xl sm:text-7xl">Your order,<br /><span className="text-[hsl(var(--accent))]">your way.</span></h1></div>{!cart.length ? <EmptyMessage title="Your bag is waiting." copy="There is nothing here yet. Pick something delicious from the menu and come back." action={<Link href="/menu" data-testid="link-checkout-menu" className="btn-primary"><Utensils size={16} /> Browse the menu</Link>} /> : <div className="grid gap-8 lg:grid-cols-[1fr_390px]"><div className="space-y-6">  <div className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 sm:p-7"><div className="mb-5 flex items-center justify-between"><h2 className="display text-2xl">What’s in the bag</h2><span className="mono text-xs text-[hsl(var(--muted-foreground))]">{count} {count === 1 ? 'item' : 'items'}</span></div>{cart.map((line) => <div key={`${line.item.id}-${JSON.stringify(line.customizations)}`} className="flex gap-3 border-t border-[hsl(var(--border))] py-4"><div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[hsl(var(--muted))]">{line.item.image ? <img src={localFoodImage(line.item.image)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Soup size={22} className="text-[hsl(var(--secondary))]" />}</div><div className="min-w-0 flex-1"><div className="flex justify-between gap-3"><div><h3 className="font-bold">{line.item.name}</h3>{Object.keys(line.customizations).length > 0 && <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{Object.entries(line.customizations).map(([key, val]) => `${key}: ${val}`).join(' · ')}</p>}</div><span className="mono text-sm">{naira(line.unitPrice * line.quantity)}</span></div><div className="mt-3 flex items-center gap-2"><button type="button" data-testid={`button-decrease-${line.item.id}`} onClick={() => line.quantity === 1 ? removeFromCart(line.item.id, line.customizations) : setQuantity(line.item.id, line.quantity - 1, line.customizations)} className="flex h-7 w-7 items-center justify-center rounded-full border border-[hsl(var(--border))]"><Minus size={13} /></button><span className="mono w-5 text-center text-xs">{line.quantity}</span><button type="button" data-testid={`button-increase-${line.item.id}`} onClick={() => setQuantity(line.item.id, line.quantity + 1, line.customizations)} className="flex h-7 w-7 items-center justify-center rounded-full border border-[hsl(var(--border))]"><Plus size={13} /></button></div></div></div>)}</div>
+  if (sentOrder) return <Shell><main className="container-shell py-20"><div className="checkout-confirmation mx-auto max-w-xl rounded-[2rem] border border-[hsl(var(--border))] bg-[hsl(var(--card))] text-center shadow-[var(--shadow-md)]"><img src={foodImagePath('1578985545062-69928b1d9587')} alt="A freshly prepared De•Bite meal" loading="lazy" decoding="async" /><div className="checkout-confirmation-copy p-8 sm:p-12"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[hsl(var(--secondary)/.22)] text-[hsl(var(--primary))]"><BadgeCheck size={32} /></div><p className="eyebrow mt-7">Order received</p><h1 className="display mt-3 text-5xl">You’re almost there.</h1><p className="mt-4 leading-7 text-[hsl(var(--muted-foreground))]">Your order <strong>{sentOrder.id}</strong> is saved. Complete the handoff in WhatsApp so we can confirm your kitchen time.</p><p className="mt-4 text-sm leading-6 text-[hsl(var(--muted-foreground))]">{trackingReferenceSaved ? 'Your tracking details are saved on this device. Open tracking anytime to follow your order.' : 'Keep your order ID and phone number handy; this device could not save your tracking details.'}</p><div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center"><a href={`https://wa.me/2348124379140?text=${encodeURIComponent(`Hello De•Bite 👋 Following up on order ${sentOrder.id}.`)}`} target="_blank" rel="noreferrer" data-testid="link-reopen-whatsapp" className="btn-primary"><MessageCircle size={17} /> Open WhatsApp</a><Link href="/track" data-testid="link-track-new-order" className="btn-ink">Track order</Link></div></div></div></main></Shell>;
+  return <Shell><main className="container-shell pb-20 pt-14"><div className="checkout-intro mb-10"><div><p className="eyebrow mb-3">Almost home</p><h1 className="display text-5xl sm:text-7xl">Your order,<br /><span className="text-[hsl(var(--accent))]">your way.</span></h1><p className="mt-4 max-w-md text-sm leading-6 text-[hsl(var(--muted-foreground))]">A few thoughtful details, then your favourites are on their way.</p></div><img src={foodImagePath('1536304993881-ff6e9eefa2a6')} alt="A freshly prepared De•Bite meal ready to enjoy" loading="lazy" decoding="async" /></div>{!cart.length ? <EmptyMessage title="Your bag is waiting." copy="There is nothing here yet. Pick something delicious from the menu and come back." action={<Link href="/menu" data-testid="link-checkout-menu" className="btn-primary"><Utensils size={16} /> Browse the menu</Link>} /> : <div className="grid gap-8 lg:grid-cols-[1fr_390px]"><div className="space-y-6">  <div className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 sm:p-7"><div className="mb-5 flex items-center justify-between"><h2 className="display text-2xl">What’s in the bag</h2><span className="mono text-xs text-[hsl(var(--muted-foreground))]">{count} {count === 1 ? 'item' : 'items'}</span></div>{cart.map((line) => <div key={`${line.item.id}-${JSON.stringify(line.customizations)}`} className="flex gap-3 border-t border-[hsl(var(--border))] py-4"><div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[hsl(var(--muted))]">{line.item.image ? <img src={localFoodImage(line.item.image)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Soup size={22} className="text-[hsl(var(--secondary))]" />}</div><div className="min-w-0 flex-1"><div className="flex justify-between gap-3"><div><h3 className="font-bold">{line.item.name}</h3>{Object.keys(line.customizations).length > 0 && <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{Object.entries(line.customizations).map(([key, val]) => `${key}: ${val}`).join(' · ')}</p>}</div><span className="mono text-sm">{naira(line.unitPrice * line.quantity)}</span></div><div className="mt-3 flex items-center gap-2"><button type="button" data-testid={`button-decrease-${line.item.id}`} onClick={() => line.quantity === 1 ? removeFromCart(line.item.id, line.customizations) : setQuantity(line.item.id, line.quantity - 1, line.customizations)} className="flex h-7 w-7 items-center justify-center rounded-full border border-[hsl(var(--border))]"><Minus size={13} /></button><span className="mono w-5 text-center text-xs">{line.quantity}</span><button type="button" data-testid={`button-increase-${line.item.id}`} onClick={() => setQuantity(line.item.id, line.quantity + 1, line.customizations)} className="flex h-7 w-7 items-center justify-center rounded-full border border-[hsl(var(--border))]"><Plus size={13} /></button></div></div></div>)}</div>
         <div className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 sm:p-7"><h2 className="display mb-5 text-2xl">How should we bring it?</h2><div className="grid gap-3 sm:grid-cols-2">{(['delivery', 'pickup'] as const).map((type) => <button type="button" key={type} data-testid={`button-order-type-${type}`} onClick={() => setOrderType(type)} className={`rounded-xl border p-4 text-left transition-colors ${orderType === type ? 'border-[hsl(var(--secondary))] bg-[hsl(var(--secondary)/.1)]' : 'border-[hsl(var(--border))]'}`}><div className="mb-3 flex items-center gap-2 font-bold">{type === 'delivery' ? <Truck size={18} /> : <Store size={18} />}{type === 'delivery' ? 'Deliver to me' : 'I’ll pick it up'}</div><p className="text-xs leading-5 text-[hsl(var(--muted-foreground))]">{type === 'delivery' ? 'We deliver across selected areas in Lagos.' : 'Pick up at our Lekki Phase 1 kitchen.'}</p></button>)}</div><div className="mt-6 grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold">Your name<input data-testid="input-customer-name" value={form.name} onChange={(e) => update('name', e.target.value)} className="input-field mt-2" placeholder="e.g. Tola Adeyemi" /></label><label className="text-sm font-semibold">Phone number<input data-testid="input-customer-phone" value={form.phone} onChange={(e) => update('phone', e.target.value)} className="input-field mt-2" placeholder="0812 437 9140" type="tel" /></label></div>{orderType === 'delivery' && <label className="mt-4 block text-sm font-semibold">Delivery address<textarea data-testid="input-delivery-address" value={form.address} onChange={(e) => update('address', e.target.value)} className="input-field mt-2 min-h-24 resize-y" placeholder="House number, street, estate and landmark" /></label>}</div></div>
    <aside className="h-fit rounded-2xl bg-[hsl(var(--primary))] p-6 text-[hsl(var(--primary-foreground))] shadow-[var(--shadow-md)] lg:sticky lg:top-28"><h2 className="display text-3xl">Order summary</h2><div className="mt-6 space-y-3 border-b border-[hsl(var(--primary-foreground)/.16)] pb-5 text-sm"><div className="flex justify-between"><span className="text-[hsl(var(--primary-foreground)/.65)]">Subtotal</span><span>{naira(total)}</span></div><div className="flex justify-between"><span className="text-[hsl(var(--primary-foreground)/.65)]">Delivery</span><span>{deliveryFee ? naira(deliveryFee) : 'Free'}</span></div>{total > 0 && total < 15000 && orderType === 'delivery' && <p className="text-xs text-[hsl(var(--secondary))]">Add {naira(15000 - total)} more for free delivery.</p>}</div><div className="flex justify-between py-5 text-lg font-bold"><span>Total</span><span className="mono text-[hsl(var(--secondary))]">{naira(orderTotal)}</span></div><button type="button" data-testid="button-place-order" onClick={submit} disabled={createOrder.isPending || !form.name || form.phone.length < 7 || (orderType === 'delivery' && !form.address)} className="flex w-full items-center justify-center gap-2 rounded-full bg-[hsl(var(--secondary))] py-3.5 font-bold text-[hsl(var(--secondary-foreground))] disabled:cursor-not-allowed disabled:opacity-40">{createOrder.isPending ? 'Saving your order…' : <><MessageCircle size={17} /> Order via WhatsApp</>}</button>{createOrder.isError && <p data-testid="status-checkout-error" className="mt-3 text-center text-xs text-red-200">We couldn’t save that order. Please try again.</p>}<p className="mt-4 text-center text-xs leading-5 text-[hsl(var(--primary-foreground)/.54)]">You’ll confirm the order and payment with our team in WhatsApp.</p></aside></div>}</main></Shell>;
 }
 
-function TrackPage() {
+function TrackPage({
+  initialOrder,
+  initialReference,
+  skipAutoLookup = false,
+}: {
+  initialOrder: Order | null;
+  initialReference: ActiveOrderReference | null;
+  skipAutoLookup?: boolean;
+}) {
   const track = useTrackOrder();
   const cancelOrder = useCancelOrder();
   const { toast } = useToast();
-  const [form, setForm] = useState({ id: '', phone: '' });
-  const [order, setOrder] = useState<Order | null>(null);
+  const [form, setForm] = useState(() => initialReference ?? readActiveOrderReference() ?? { orderId: '', phone: '' });
+  const [order, setOrder] = useState<Order | null>(initialOrder);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
-  const submit = () => track.mutate({ data: { orderId: form.id, phone: form.phone } }, { onSuccess: setOrder });
+  const hasAutoTracked = useRef(false);
+  const setTrackedOrder = (tracked: Order) => {
+    setOrder(tracked);
+    setForm({ orderId: tracked.id, phone: tracked.phone });
+    if (isTerminalOrderStatus(tracked.status)) {
+      clearActiveOrderReference(tracked.id);
+    } else if (!saveActiveOrderReference({ orderId: tracked.id, phone: tracked.phone })) {
+      toast({ title: 'Order found', description: 'This device could not save your tracking details. Keep your order ID and phone number handy.' });
+    }
+  };
+  const submit = () => track.mutate({ data: { orderId: form.orderId, phone: form.phone } }, { onSuccess: setTrackedOrder });
+
+  useEffect(() => {
+    if (initialOrder) {
+      setOrder(initialOrder);
+      setForm({ orderId: initialOrder.id, phone: initialOrder.phone });
+      return;
+    }
+    if (skipAutoLookup || hasAutoTracked.current) return;
+    const saved = initialReference ?? readActiveOrderReference();
+    if (!saved) return;
+    hasAutoTracked.current = true;
+    setForm(saved);
+    track.mutate(
+      { data: saved },
+      {
+        onSuccess: (tracked) => {
+          setOrder(tracked);
+          setForm({ orderId: tracked.id, phone: tracked.phone });
+          if (isTerminalOrderStatus(tracked.status)) {
+            clearActiveOrderReference(tracked.id);
+          } else if (!saveActiveOrderReference({ orderId: tracked.id, phone: tracked.phone })) {
+            toast({ title: 'Order found', description: 'This device could not save your tracking details. Keep your order ID and phone number handy.' });
+          }
+        },
+      },
+    );
+  }, [initialOrder, initialReference, skipAutoLookup]);
+
   const cancelError = cancelOrder.error as (Error & { status?: number }) | null;
   const confirmCancel = () => {
     if (!order) return;
@@ -1021,6 +1112,7 @@ function TrackPage() {
       {
         onSuccess: (updated) => {
           setOrder(updated);
+          clearActiveOrderReference(updated.id);
           setCancelDialogOpen(false);
           toast({ title: 'Order cancelled', description: `Order ${updated.id} has been cancelled. The kitchen will not prepare it.` });
         },
@@ -1032,11 +1124,17 @@ function TrackPage() {
     <Shell>
       <main className="container-shell pb-20 pt-14">
         <div className="mx-auto max-w-3xl">
-          <p className="eyebrow mb-3">Where’s my food?</p>
-          <h1 className="display text-5xl sm:text-7xl">
-            Follow it<br />
-            <span className="text-[hsl(var(--accent))]">all the way home.</span>
-          </h1>
+          <div className="track-page-intro">
+            <div>
+              <p className="eyebrow mb-3">Where’s my food?</p>
+              <h1 className="display text-5xl sm:text-7xl">
+                Follow it<br />
+                <span className="text-[hsl(var(--accent))]">all the way home.</span>
+              </h1>
+              <p className="mt-4 max-w-md text-sm leading-6 text-[hsl(var(--muted-foreground))]">Your order, updates and next steps — all together in one place.</p>
+            </div>
+            <img src={foodImagePath('1600891964599-f61ba0e24092')} alt="A freshly prepared meal packed and ready for delivery" loading="lazy" decoding="async" />
+          </div>
           <section className="order-lookup-panel mt-10 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-[var(--shadow-sm)] sm:p-7">
             <div className="mb-6 flex items-center justify-between gap-4">
               <div>
@@ -1056,8 +1154,8 @@ function TrackPage() {
                   type="text"
                   autoComplete="off"
                   data-testid="input-track-order-id"
-                  value={form.id}
-                  onChange={(event) => setForm({ ...form, id: event.target.value })}
+                  value={form.orderId}
+                  onChange={(event) => setForm({ ...form, orderId: event.target.value })}
                   className="input-field mt-2"
                   placeholder="e.g. DB-1048"
                 />
@@ -1079,15 +1177,15 @@ function TrackPage() {
                 type="button"
                 data-testid="button-track-order"
                 onClick={submit}
-                disabled={track.isPending || form.id.length < 4 || form.phone.length < 7}
+                disabled={track.isPending || form.orderId.length < 4 || form.phone.length < 7}
                 className="btn-primary h-[52px] disabled:opacity-40"
               >
                 {track.isPending ? 'Looking…' : <><Search size={16} /> Find order</>}
               </button>
             </div>
-            {track.isError && (
+            {(track.isError || skipAutoLookup) && (
               <p data-testid="status-track-error" className="mt-4 flex items-center gap-2 text-sm text-[hsl(var(--destructive))]">
-                <X size={15} /> We couldn’t find an order with those details.
+                <X size={15} /> {skipAutoLookup ? 'We couldn’t check your saved order just now. Check your connection, then try again.' : 'We couldn’t find an order with those details.'}
               </p>
             )}
           </section>
@@ -1154,7 +1252,7 @@ function AboutPage() {
         <PageIntro
           eyebrow="Our story"
           title={<>Made with Care.<br /><span className="text-[hsl(var(--accent))]">Served with Pride.</span></>}
-          copy="De•Bite was created for people who believe good food should feel effortless — fresh, considered, and full of flavour."
+          copy="De•Bite is for people who believe good food should feel effortless — fresh, considered, and inspired by flavours worth sharing."
         />
         <section data-reveal className="container-shell grid gap-12 py-16 md:grid-cols-[.8fr_1.2fr] md:py-24">
           <div className="about-photo relative min-h-[360px] overflow-hidden rounded-[2rem] bg-[hsl(var(--primary))]">
@@ -1167,8 +1265,8 @@ function AboutPage() {
             <p className="eyebrow mb-4">Why we cook</p>
             <h2 className="display text-4xl sm:text-5xl">Good food, done properly.</h2>
             <div className="mt-6 space-y-5 text-base leading-8 text-[hsl(var(--muted-foreground))]">
-              <p>We focus on a tight menu so every dish is done properly. No overcrowded menu, no shortcuts, no compromises. Just good food, carefully prepared, and delivered or ready for pickup when you want it.</p>
-              <p>Whether you’re in Lekki, Ajah, Victoria Island or Ikoyi, we’re here to make ordering something delicious simple, reliable, and worth looking forward to.</p>
+              <p>Our menu brings comforting classics and flavour inspiration from kitchens around the world together. Every dish is carefully prepared, with no shortcuts and no compromises.</p>
+              <p>Whether it’s a quiet night in, a quick lunch or a table full of friends, we make ordering something delicious simple, reliable and worth looking forward to.</p>
             </div>
             <Link href="/menu" data-testid="link-about-menu" className="btn-ink mt-8">
               Taste the story <ArrowRight size={16} />
@@ -1181,7 +1279,7 @@ function AboutPage() {
             <div className="grid gap-6 md:grid-cols-3">
               <Value icon={<Soup />} title="Keep it real" copy="Honest flavours, proper ingredients and portions that respect your appetite." />
               <Value icon={<Sparkles />} title="Make it lovely" copy="A little extra care in the details turns a takeaway into a moment worth looking forward to." />
-              <Value icon={<HeartHandshake />} title="Know your people" copy="We cook for Lagos: fast-moving, particular, generous and always ready for one more bite." />
+              <Value icon={<HeartHandshake />} title="Know your people" copy="We bring familiar comforts and fresh discoveries together, with generous portions made for sharing." />
             </div>
           </div>
         </section>
@@ -1190,12 +1288,119 @@ function AboutPage() {
   );
 }
 
-function ContactPage() { const [sent, setSent] = useState(false); return <Shell><main><PageIntro eyebrow="Say hello" title={<>We’re here<br /><span className="text-[hsl(var(--accent))]">for the hungry.</span></>} copy="Questions, catering ideas, a delivery note or just a very specific craving? Send us a message." /><section data-reveal className="container-shell grid gap-10 py-14 md:grid-cols-[.75fr_1.25fr] md:py-20"><div className="space-y-7"><ContactLine icon={<Phone />} label="Call or WhatsApp" value="0812 437 9140" href="https://wa.me/2348124379140" /><ContactLine icon={<MapPin />} label="Service location" value="Lagos, Nigeria" /><ContactLine icon={<Clock3 />} label="Opening hours" value={<>Mon–Sat: 10:00 AM – 9:00 PM<br />Sun: 12:00 PM – 8:00 PM<br /><span className="text-xs font-normal text-[hsl(var(--muted-foreground))]">Last order: 45 minutes before closing</span></>} /><ContactLine icon={<MessageCircle />} label="Email" value="raheemcoding101@gmail.com" href="mailto:raheemcoding101@gmail.com" /><div><p className="eyebrow mb-3">Launch service areas</p><p className="text-sm leading-6 text-[hsl(var(--muted-foreground))]">Lekki Phase 1 & 2 · Ajah · Sangotedo · Chevron · Ikate · Agungi · Victoria Island · Ikoyi</p></div></div><div className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-6 sm:p-8"><p className="eyebrow mb-3">Drop a note</p><h2 className="display text-3xl">Tell us what’s on your mind.</h2>{sent ? <div className="mt-8 rounded-xl bg-[hsl(var(--secondary)/.14)] p-5"><BadgeCheck className="mb-3 text-[hsl(var(--primary))]" /><p className="font-bold">Message received.</p><p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">We’ll get back to you during kitchen hours.</p></div> : <form className="mt-7 space-y-4" onSubmit={(e) => { e.preventDefault(); setSent(true); }}><label className="block text-sm font-semibold">Your name<input required data-testid="input-contact-name" className="input-field mt-2" placeholder="What should we call you?" /></label><label className="block text-sm font-semibold">Phone<input required data-testid="input-contact-reply" className="input-field mt-2" placeholder="0812 437 9140" /></label><label className="block text-sm font-semibold">Message<textarea required data-testid="input-contact-message" className="input-field mt-2 min-h-32 resize-y" placeholder="Tell us everything." /></label><button type="submit" data-testid="button-submit-contact" className="btn-primary w-full">Send message <ArrowRight size={16} /></button></form>}</div></section></main></Shell>; }
+function ContactPage() {
+  const [sent, setSent] = useState(false);
+  return (
+    <Shell>
+      <main>
+        <PageIntro
+          eyebrow="Say hello"
+          title={<>We’re here<br /><span className="text-[hsl(var(--accent))]">for the hungry.</span></>}
+          copy="Questions, catering ideas, a delivery note or a very specific craving? We’d love to hear from you."
+        />
+        <section data-reveal className="container-shell contact-layout grid gap-8 py-14 md:grid-cols-[.85fr_1.15fr] md:py-20">
+          <div className="space-y-7">
+            <div className="contact-visual">
+              <img src={peopleImagePath('contact-shared-table.jpg')} alt="Friends sharing a meal around the table" loading="lazy" decoding="async" />
+              <div className="contact-visual-overlay" />
+              <div className="contact-visual-copy">
+                <p className="eyebrow !text-[hsl(var(--secondary))]">Good things start with a hello</p>
+                <p className="display mt-2 text-3xl">Your next great meal starts with a hello.</p>
+              </div>
+            </div>
+            <div className="contact-details">
+              <ContactLine icon={<Phone />} label="Call or WhatsApp" value="0812 437 9140" href="https://wa.me/2348124379140" />
+              <ContactLine icon={<MapPin />} label="Service location" value="Lagos, Nigeria" />
+              <ContactLine icon={<Clock3 />} label="Opening hours" value={<>Mon–Sat: 10:00 AM – 9:00 PM<br />Sun: 12:00 PM – 8:00 PM<br /><span className="text-xs font-normal text-[hsl(var(--muted-foreground))]">Last order: 45 minutes before closing</span></>} />
+              <ContactLine icon={<MessageCircle />} label="Email" value="raheemcoding101@gmail.com" href="mailto:raheemcoding101@gmail.com" />
+              <div className="contact-areas"><p className="eyebrow mb-2">Launch service areas</p><p className="text-sm leading-6 text-[hsl(var(--muted-foreground))]">Lekki Phase 1 & 2 · Ajah · Sangotedo · Chevron · Ikate · Agungi · Victoria Island · Ikoyi</p></div>
+            </div>
+          </div>
+          <div className="contact-form-card rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-6 sm:p-8">
+            <p className="eyebrow mb-3">Drop a note</p>
+            <h2 className="display text-3xl">Tell us what’s on your mind.</h2>
+            <p className="mt-3 max-w-md text-sm leading-6 text-[hsl(var(--muted-foreground))]">We’re happy to help with an order, a dietary question or a bigger gathering.</p>
+            {sent ? (
+              <div className="mt-8 rounded-xl bg-[hsl(var(--secondary)/.14)] p-5">
+                <BadgeCheck className="mb-3 text-[hsl(var(--primary))]" />
+                <p className="font-bold">Message received.</p>
+                <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">We’ll get back to you during kitchen hours.</p>
+              </div>
+            ) : (
+              <form className="mt-7 space-y-4" onSubmit={(event) => { event.preventDefault(); setSent(true); }}>
+                <label className="block text-sm font-semibold">Your name<input required data-testid="input-contact-name" className="input-field mt-2" placeholder="What should we call you?" /></label>
+                <label className="block text-sm font-semibold">Phone<input required data-testid="input-contact-reply" className="input-field mt-2" placeholder="0812 437 9140" /></label>
+                <label className="block text-sm font-semibold">Message<textarea required data-testid="input-contact-message" className="input-field mt-2 min-h-32 resize-y" placeholder="Tell us everything." /></label>
+                <button type="submit" data-testid="button-submit-contact" className="btn-primary w-full">Send message <ArrowRight size={16} /></button>
+              </form>
+            )}
+          </div>
+        </section>
+      </main>
+    </Shell>
+  );
+}
 function ContactLine({ icon, label, value, href }: { icon: ReactNode; label: string; value: ReactNode; href?: string }) { return <div className="flex gap-4"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[hsl(var(--secondary)/.22)] text-[hsl(var(--primary))]">{icon}</div><div><p className="eyebrow !text-[hsl(var(--muted-foreground))]">{label}</p>{href ? <a href={href} data-testid={`link-contact-${label}`} className="mt-1 block font-semibold hover:text-[hsl(var(--accent))]">{value}</a> : <p className="mt-1 font-semibold leading-6">{value}</p>}</div></div>; }
 
 const faqs = [['How do I place an order?', 'Browse the menu, customize your dishes, add them to your order, then complete the customer details at checkout. We save the order and open WhatsApp with a pre-filled message for our team.'], ['What payment methods do you accept?', 'We confirm orders and share payment instructions in WhatsApp. No payment is collected directly on this website.'], ['How long does delivery take?', 'Most orders arrive within 45–75 minutes, depending on your area and the kitchen queue. We will keep you updated if anything changes.'], ['Which areas do you deliver to?', 'Launch delivery areas are Lekki Phase 1 & 2, Ajah, Sangotedo, Chevron, Ikate, Agungi, Victoria Island and Ikoyi.'], ['Can I customize my order?', 'Yes. Where a dish has options, you can choose them before adding to your order.'], ['How do I track my order?', 'After payment is confirmed, our team will send your tracking details. Use the order ID and phone number on the Track order page.'], ['What are your opening hours?', 'Monday–Saturday: 10:00 AM–9:00 PM. Sunday: 12:00 PM–8:00 PM. Last order is 45 minutes before closing.'], ['Can I cancel or change my order?', 'Yes — while your order is still waiting for the kitchen (status: Order received or Payment confirmed), you can cancel it yourself on the Track order page using your order ID and phone number. Once preparation has started, cancellation is no longer possible; message us on WhatsApp as soon as possible and we’ll see what we can do.']];
-function FAQPage() { const [open, setOpen] = useState(0); return <Shell><main className="container-shell pb-20 pt-14"><div className="mb-14"><p className="eyebrow mb-3">Good to know</p><h1 className="display text-5xl sm:text-7xl">Questions,<br /><span className="text-[hsl(var(--accent))]">answered.</span></h1></div><div data-reveal className="mx-auto max-w-3xl">{faqs.map(([q, a], i) => <div key={q} className="border-t border-[hsl(var(--border))]"><button type="button" data-testid={`button-faq-${i}`} onClick={() => setOpen(open === i ? -1 : i)} className="flex w-full items-center justify-between gap-4 py-6 text-left font-bold"><span>{q}</span><ChevronDown size={19} className={`shrink-0 transition-transform ${open === i ? 'rotate-180 text-[hsl(var(--accent))]' : ''}`} /></button>{open === i && <p data-testid={`text-faq-answer-${i}`} className="max-w-2xl pb-6 pr-8 text-sm leading-7 text-[hsl(var(--muted-foreground))]">{a}</p>}</div>)}</div></main></Shell>; }
-function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) { const privacy = kind === 'privacy'; return <Shell><main className="container-shell pb-20 pt-14"><div className="mb-12"><p className="eyebrow mb-3">The fine print</p><h1 className="display text-5xl sm:text-7xl">{privacy ? 'Privacy,' : 'Terms,'}<br /><span className="text-[hsl(var(--accent))]">{privacy ? 'without the fog.' : 'kept human.'}</span></h1><p className="mt-5 text-sm text-[hsl(var(--muted-foreground))]">Last updated: 12 June 2024</p></div><article className="prose prose-stone max-w-3xl prose-headings:font-serif prose-headings:tracking-tight prose-p:leading-7 prose-a:text-[hsl(var(--accent))]">{privacy ? <><h2>What we collect</h2><p>When you order from De•Bite, we collect the details needed to prepare and deliver your food: your name, phone number, delivery address and order information. We do not collect more than we need to serve you.</p><h2>How we use it</h2><p>We use your details to process orders, coordinate delivery, answer support questions and improve our kitchen operations. We may contact you about an active order through phone or WhatsApp.</p><h2>Keeping it safe</h2><p>We take reasonable steps to protect the information you share with us. Payment details are handled through the payment method or instructions provided during your order; De•Bite does not store card details.</p><h2>Your choices</h2><p>You can ask what personal information we hold about you or request that we correct or delete it, subject to records we need to keep for legal and operational reasons. Contact us at 0812 437 9140.</p></> : <><h2>Orders and payment</h2><p>An order is confirmed when our team has acknowledged it on WhatsApp. Prices, availability and delivery times can change; we will tell you before proceeding when something affects your order.</p><h2>Delivery and pickup</h2><p>Delivery is ₦1,000, free for orders over ₦15,000. Delivery estimates are not guarantees and can be affected by traffic, weather and kitchen volume. Pickup orders should be collected from our Lekki Phase 1 kitchen during opening hours.</p><h2>Cancellations</h2><p>While your order is still awaiting confirmation or preparation has not started, you can cancel it yourself on the Track order page using your order ID and phone number. Once food preparation has started, self-service cancellation is no longer available; contact us as soon as possible on WhatsApp — a change, cancellation or refund may not be possible.</p><h2>Food and allergies</h2><p>Please tell our team about allergies or dietary needs before we confirm your order. Our kitchen handles common allergens and cannot guarantee an allergen-free environment.</p></>}</article></main></Shell>; }
+function FAQPage() {
+  const [open, setOpen] = useState(0);
+  return (
+    <Shell>
+      <main className="container-shell pb-20 pt-14">
+        <section className="faq-intro">
+          <div>
+            <p className="eyebrow mb-3">Good to know</p>
+            <h1 className="display text-5xl sm:text-7xl">Questions,<br /><span className="text-[hsl(var(--accent))]">answered.</span></h1>
+            <p className="mt-4 max-w-md text-sm leading-6 text-[hsl(var(--muted-foreground))]">Quick, clear answers for getting the good stuff to your table.</p>
+          </div>
+          <img src={foodImagePath('1490645935967-10de6ba17061')} alt="A fresh meal with colourful ingredients" loading="lazy" decoding="async" />
+        </section>
+        <div data-reveal className="faq-list mx-auto mt-14 max-w-3xl">
+          {faqs.map(([question, answer], index) => (
+            <div key={question} className="border-t border-[hsl(var(--border))]">
+              <button type="button" data-testid={`button-faq-${index}`} onClick={() => setOpen(open === index ? -1 : index)} className="flex w-full items-center justify-between gap-4 py-6 text-left font-bold">
+                <span>{question}</span><ChevronDown size={19} className={`shrink-0 transition-transform ${open === index ? 'rotate-180 text-[hsl(var(--accent))]' : ''}`} />
+              </button>
+              {open === index && <p data-testid={`text-faq-answer-${index}`} className="max-w-2xl pb-6 pr-8 text-sm leading-7 text-[hsl(var(--muted-foreground))]">{answer}</p>}
+            </div>
+          ))}
+        </div>
+      </main>
+    </Shell>
+  );
+}
+
+function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
+  const privacy = kind === 'privacy';
+  return (
+    <Shell>
+      <main className="container-shell pb-20 pt-14">
+        <section className="legal-intro">
+          <div>
+            <p className="eyebrow mb-3">The fine print</p>
+            <h1 className="display text-5xl sm:text-7xl">{privacy ? 'Privacy,' : 'Terms,'}<br /><span className="text-[hsl(var(--accent))]">{privacy ? 'without the fog.' : 'kept human.'}</span></h1>
+            <p className="mt-5 text-sm text-[hsl(var(--muted-foreground))]">Last updated: 12 June 2024</p>
+          </div>
+          <img src={foodImagePath(privacy ? '1498837167922-ddd27525d352' : '1559847844-5315695dadae')} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+        </section>
+        <article className="legal-copy prose prose-stone max-w-3xl prose-headings:font-serif prose-headings:tracking-tight prose-p:leading-7 prose-a:text-[hsl(var(--accent))]">
+          {privacy ? <>
+            <h2>What we collect</h2><p>When you order from De•Bite, we collect the details needed to prepare and deliver your food: your name, phone number, delivery address and order information. We do not collect more than we need to serve you.</p>
+            <h2>How we use it</h2><p>We use your details to process orders, coordinate delivery, answer support questions and improve our kitchen operations. We may contact you about an active order through phone or WhatsApp.</p>
+            <h2>Keeping it safe</h2><p>We take reasonable steps to protect the information you share with us. Payment details are handled through the payment method or instructions provided during your order; De•Bite does not store card details.</p>
+            <h2>Your choices</h2><p>You can ask what personal information we hold about you or request that we correct or delete it, subject to records we need to keep for legal and operational reasons. Contact us at 0812 437 9140.</p>
+          </> : <>
+            <h2>Orders and payment</h2><p>An order is confirmed when our team has acknowledged it on WhatsApp. Prices, availability and delivery times can change; we will tell you before proceeding when something affects your order.</p>
+            <h2>Delivery and pickup</h2><p>Delivery is ₦1,000, free for orders over ₦15,000. Delivery estimates are not guarantees and can be affected by traffic, weather and kitchen volume. Pickup orders should be collected from our Lekki Phase 1 kitchen during opening hours.</p>
+            <h2>Cancellations</h2><p>While your order is still awaiting confirmation or preparation has not started, you can cancel it yourself on the Track order page using your order ID and phone number. Once food preparation has started, self-service cancellation is no longer available; contact us as soon as possible on WhatsApp — a change, cancellation or refund may not be possible.</p>
+            <h2>Food and allergies</h2><p>Please tell our team about allergies or dietary needs before we confirm your order. Our kitchen handles common allergens and cannot guarantee an allergen-free environment.</p>
+          </>}
+        </article>
+      </main>
+    </Shell>
+  );
+}
 
  function LegacyAdminPage() {
   const client = useQueryClient();
@@ -1224,7 +1429,9 @@ const adminStatusLabels: Record<AdminOrderStatus, string> = {
 const adminStatuses: AdminOrderStatus[] = ['received', 'preparing', 'out_for_delivery', 'delivered'];
 
 function AdminLoginScreen({ password, setPassword, onSubmit, pending, failed }: { password: string; setPassword: (value: string) => void; onSubmit: (event: React.FormEvent<HTMLFormElement>) => void; pending: boolean; failed: boolean }) {
-  return <main className="flex min-h-[100dvh] items-center justify-center bg-[hsl(var(--primary))] px-4 py-10 text-[hsl(var(--primary-foreground))]">
+  return <main className="admin-login-page flex min-h-[100dvh] items-center justify-center bg-[hsl(var(--primary))] px-4 py-10 text-[hsl(var(--primary-foreground))]">
+    <img src={foodImagePath('1565299624946-b28f40a0ae38')} alt="" aria-hidden="true" className="admin-login-image" />
+    <div className="admin-login-shade" />
     <div className="w-full max-w-md rounded-[2rem] border border-[hsl(var(--primary-foreground)/.14)] bg-[hsl(var(--primary-foreground)/.08)] p-7 shadow-2xl sm:p-10">
       <Link href="/" data-testid="link-admin-login-home" className="flex items-center gap-3"><img src={logoPath} alt="De•Bite" className="h-12 w-12" /><span className="font-bold">De•Bite kitchen</span></Link>
       <p className="eyebrow mt-12 !text-[hsl(var(--secondary))]">Private operations</p>
@@ -1248,6 +1455,8 @@ function AdminPage() {
   const status = useUpdateAdminOrderStatus();
   const [password, setPassword] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | AdminOrderStatus>('all');
 
   const submitLogin = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1268,45 +1477,150 @@ function AdminPage() {
     if (next.has(orderId)) next.delete(orderId); else next.add(orderId);
     return next;
   });
+  const allOrders = orders.data ?? [];
+  const normalizedSearch = search.trim().toLowerCase();
+  const visibleOrders = allOrders.filter((order) =>
+    (statusFilter === 'all' || order.status === statusFilter) &&
+    (!normalizedSearch || [order.orderId, order.customerName, order.phone].some((value) => value.toLowerCase().includes(normalizedSearch))),
+  );
+  const openCount = allOrders.filter((order) => order.status !== 'delivered' && order.status !== 'cancelled').length;
+  const cookingCount = allOrders.filter((order) => order.status === 'preparing').length;
+  const deliveryCount = allOrders.filter((order) => order.status === 'out_for_delivery').length;
+  const deliveredCount = allOrders.filter((order) => order.status === 'delivered').length;
 
   if (session.isLoading) return <main className="flex min-h-[100dvh] items-center justify-center bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"><p className="text-sm text-[hsl(var(--primary-foreground)/.65)]">Checking kitchen access…</p></main>;
   if (!authenticated) return <AdminLoginScreen password={password} setPassword={setPassword} onSubmit={submitLogin} pending={login.isPending} failed={login.isError} />;
 
-  return <main className="min-h-[100dvh] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]">
+  return <main className="admin-dashboard min-h-[100dvh] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]">
     <div className="container-shell">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[hsl(var(--primary-foreground)/.13)] py-5">
         <Link href="/" data-testid="link-admin-home" className="flex items-center gap-3"><img src={logoPath} alt="De•Bite" className="h-11 w-11" /><div><p className="font-bold">De•Bite kitchen</p><p className="mono text-[10px] uppercase tracking-wider text-[hsl(var(--primary-foreground)/.5)]">Operations desk</p></div></Link>
-        <Link href="/menu" data-testid="link-admin-customer-menu" className="rounded-full border border-[hsl(var(--primary-foreground)/.2)] px-3 py-2 text-xs font-semibold hover:border-[hsl(var(--secondary))]">Customer menu</Link>
+        <div className="flex items-center gap-3"><span className="admin-live-pill"><span /> Live queue · updates every 30 sec</span><Link href="/menu" data-testid="link-admin-customer-menu" className="rounded-full border border-[hsl(var(--primary-foreground)/.2)] px-3 py-2 text-xs font-semibold hover:border-[hsl(var(--secondary))]">Customer menu</Link></div>
       </header>
-      <section className="py-10">
-         <div className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="eyebrow !text-[hsl(var(--secondary))]">Kitchen operations</p><h1 className="display mt-2 text-5xl">Live orders.</h1><p className="mt-4 max-w-xl text-sm leading-6 text-[hsl(var(--primary-foreground)/.6)]">Manage the full kitchen queue and keep customers moving from received to delivered.</p></div><div className="rounded-xl bg-[hsl(var(--primary-foreground)/.08)] px-4 py-3"><p className="mono text-2xl text-[hsl(var(--secondary))]">{orders.data?.length ?? 0}</p><p className="text-xs text-[hsl(var(--primary-foreground)/.55)]">orders</p></div></div>
-        {orders.isLoading ? <div className="space-y-4">{[1, 2, 3].map((item) => <div key={item} className="skeleton h-44 rounded-2xl opacity-20" />)}</div> : orders.isError ? <div className="rounded-2xl border border-[hsl(var(--secondary)/.4)] bg-[hsl(var(--secondary)/.08)] p-6"><p className="font-bold">We couldn’t load the Supabase orders.</p><p className="mt-2 text-sm text-[hsl(var(--primary-foreground)/.6)]">Check the connection and refresh the page.</p><button type="button" onClick={() => void orders.refetch()} className="btn-primary mt-5">Try again</button></div> : !orders.data?.length ? <div className="rounded-2xl border border-dashed border-[hsl(var(--primary-foreground)/.2)] p-12 text-center"><ShoppingBag className="mx-auto mb-3 text-[hsl(var(--secondary))]" /><p className="display text-2xl">No orders yet.</p><p className="mt-2 text-sm text-[hsl(var(--primary-foreground)/.5)]">New Supabase orders will appear here.</p></div> : <div className="space-y-4">{orders.data.map((order) => <AdminSupabaseOrder key={order.orderId} order={order} expanded={expanded.has(order.orderId)} updating={status.isPending && status.variables?.orderId === order.orderId} onToggle={() => toggleExpanded(order.orderId)} onStatusChange={(next) => updateStatus(order.orderId, next)} />)}</div>}
+      <section className="admin-dashboard-content py-8 sm:py-10">
+        <div className="admin-hero">
+          <img src={foodImagePath('1559847844-5315695dadae')} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+          <div className="admin-hero-shade" />
+          <div className="admin-hero-copy">
+            <div><p className="eyebrow !text-[hsl(var(--secondary))]">Kitchen operations</p><h1 className="display mt-2 text-5xl sm:text-6xl">Service, in sync.</h1><p className="mt-4 max-w-xl text-sm leading-6 text-[hsl(var(--primary-foreground)/.75)]">A calm, clear view of every order moving from our kitchen to a customer’s table.</p></div>
+            <button type="button" onClick={() => void orders.refetch()} disabled={orders.isFetching} className="admin-refresh-button"><RefreshCw size={15} className={orders.isFetching ? 'animate-spin' : ''} /> Refresh queue</button>
+          </div>
+        </div>
+
+        <div className="admin-metric-grid" aria-label="Order summary">
+          <div className="admin-metric"><span className="admin-metric-icon"><ShoppingBag size={18} /></span><div><p>{openCount}</p><span>Open orders</span></div></div>
+          <div className="admin-metric"><span className="admin-metric-icon"><Flame size={18} /></span><div><p>{cookingCount}</p><span>In the kitchen</span></div></div>
+          <div className="admin-metric"><span className="admin-metric-icon"><Truck size={18} /></span><div><p>{deliveryCount}</p><span>On the road</span></div></div>
+          <div className="admin-metric"><span className="admin-metric-icon"><BadgeCheck size={18} /></span><div><p>{deliveredCount}</p><span>Delivered</span></div></div>
+        </div>
+
+        <section className="admin-orders-section">
+          <div className="admin-orders-heading">
+            <div><p className="eyebrow !text-[hsl(var(--secondary))]">The live queue</p><h2 className="display mt-2 text-3xl sm:text-4xl">Incoming orders <span className="admin-order-count">{allOrders.length}</span></h2></div>
+            <div className="admin-order-tools">
+              <label className="admin-search"><Search size={16} aria-hidden="true" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, phone or ID" aria-label="Search orders" /></label>
+              <label className="sr-only" htmlFor="admin-status-filter">Filter orders by status</label>
+              <select id="admin-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'all' | AdminOrderStatus)} className="admin-filter">
+                <option value="all">All statuses</option>
+                {Object.entries(adminStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+          </div>
+          {status.isError && <p className="admin-error-message" role="alert">We couldn’t update that order. Check the connection and select its status again.</p>}
+          {orders.isLoading ? <div className="space-y-4">{[1, 2, 3].map((item) => <div key={item} className="skeleton h-44 rounded-2xl opacity-20" />)}</div> :
+            orders.isError ? <div className="admin-empty-state"><p className="display text-2xl">The queue is taking a moment.</p><p className="mt-2 text-sm text-[hsl(var(--primary-foreground)/.6)]">We couldn’t load the Supabase orders. Check the connection, then try again.</p><button type="button" onClick={() => void orders.refetch()} className="btn-primary mt-5"><RefreshCw size={15} /> Try again</button></div> :
+              !allOrders.length ? <div className="admin-empty-state"><ShoppingBag className="mx-auto mb-3 text-[hsl(var(--secondary))]" /><p className="display text-2xl">No orders in the queue.</p><p className="mt-2 text-sm text-[hsl(var(--primary-foreground)/.55)]">New orders will appear here as soon as they land.</p></div> :
+                !visibleOrders.length ? <div className="admin-empty-state"><Search className="mx-auto mb-3 text-[hsl(var(--secondary))]" /><p className="display text-2xl">No orders match that search.</p><p className="mt-2 text-sm text-[hsl(var(--primary-foreground)/.55)]">Try another name, phone number or status.</p><button type="button" onClick={() => { setSearch(''); setStatusFilter('all'); }} className="btn-ink mt-5">Clear filters</button></div> :
+                  <div className="admin-order-list">{visibleOrders.map((order) => <AdminSupabaseOrder key={order.orderId} order={order} expanded={expanded.has(order.orderId)} updating={status.isPending && status.variables?.orderId === order.orderId} onToggle={() => toggleExpanded(order.orderId)} onStatusChange={(next) => updateStatus(order.orderId, next)} />)}</div>}
+        </section>
       </section>
     </div>
   </main>;
 }
 
 function AdminSupabaseOrder({ order, expanded, updating, onToggle, onStatusChange }: { order: AdminOrder; expanded: boolean; updating: boolean; onToggle: () => void; onStatusChange: (status: KitchenAdminOrderStatus) => void }) {
-  return <article data-testid={`card-supabase-order-${order.orderId}`} className="rounded-2xl bg-[hsl(var(--primary-foreground)/.08)] p-5 sm:p-6">
-    <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-start">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <AdminOrderField label="order_id" value={order.orderId} mono />
-        <AdminOrderField label="customer_name" value={order.customerName} />
-        <AdminOrderField label="phone" value={order.phone} />
-        <AdminOrderField label="order_type" value={order.orderType} />
-        <AdminOrderField label="total" value={naira(order.total)} mono />
-        <div><p className="eyebrow text-[10px] !text-[hsl(var(--primary-foreground)/.45)]">status</p>{order.status === 'cancelled' ? <p data-testid={`text-supabase-order-cancelled-${order.orderId}`} className="mt-2 inline-flex w-full items-center rounded-full border border-[hsl(var(--destructive)/.5)] bg-[hsl(var(--destructive)/.15)] px-3 py-2 text-sm font-bold text-[hsl(var(--destructive-foreground))]">Cancelled by customer</p> : <select data-testid={`select-supabase-order-status-${order.orderId}`} value={order.status} disabled={updating} onChange={(event) => onStatusChange(event.target.value as KitchenAdminOrderStatus)} className="mt-2 w-full rounded-full border border-[hsl(var(--primary-foreground)/.2)] bg-[hsl(var(--primary))] px-3 py-2 text-sm text-[hsl(var(--primary-foreground))]"><option value="received">{adminStatusLabels.received}</option>{adminStatuses.filter((status) => status !== 'received' && status !== 'cancelled').map((status) => <option key={status} value={status}>{adminStatusLabels[status]}</option>)}</select>}</div>
-      </div>
-      <button type="button" data-testid={`button-expand-supabase-order-${order.orderId}`} aria-expanded={expanded} onClick={onToggle} className="inline-flex items-center justify-center gap-2 rounded-full border border-[hsl(var(--primary-foreground)/.2)] px-4 py-2 text-xs font-bold hover:border-[hsl(var(--secondary))]">{expanded ? 'Hide items' : `Show items (${order.items.length})`}<ChevronDown size={15} className={expanded ? 'rotate-180' : ''} /></button>
+  return <article data-testid={`card-supabase-order-${order.orderId}`} className="admin-order-card">
+    <div className="admin-order-card-head">
+      <div><p className="admin-order-id mono">ORDER {order.orderId}</p><h3 className="display mt-2 text-2xl">{order.customerName}</h3></div>
+      <span className={`admin-status-pill admin-status-${order.status}`}>{adminStatusLabels[order.status]}</span>
     </div>
-    {expanded && <div data-testid={`panel-supabase-order-items-${order.orderId}`} className="mt-6 border-t border-[hsl(var(--primary-foreground)/.12)] pt-5"><p className="eyebrow !text-[hsl(var(--secondary))]">order_items</p>{order.items.length ? <div className="mt-3 space-y-3">{order.items.map((item, index) => <div key={`${item.itemName}-${index}`} className="flex flex-col gap-1 rounded-xl bg-[hsl(var(--primary-foreground)/.06)] px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"><span><strong>{item.quantity} × {item.itemName}</strong>{Object.keys(item.customizations).length > 0 && <span className="ml-2 text-xs text-[hsl(var(--primary-foreground)/.55)]">{Object.entries(item.customizations).map(([key, value]) => `${key}: ${String(value)}`).join(' · ')}</span>}</span></div>)}</div> : <p className="mt-3 text-sm text-[hsl(var(--primary-foreground)/.55)]">No items recorded for this order.</p>}</div>}
+    <div className="admin-order-fields">
+      <AdminOrderField label="Phone" value={order.phone} />
+      <AdminOrderField label="Order type" value={order.orderType === 'delivery' ? 'Delivery' : 'Pickup'} />
+      <AdminOrderField label="Order total" value={naira(order.total)} mono />
+    </div>
+    <div className="admin-order-card-actions">
+      {order.status === 'cancelled' ? (
+        <p data-testid={`text-supabase-order-cancelled-${order.orderId}`} className="admin-cancelled-note">Cancelled by customer</p>
+      ) : (
+        <label className="admin-status-control">
+          <span>Move order to</span>
+          <select data-testid={`select-supabase-order-status-${order.orderId}`} value={order.status} disabled={updating} onChange={(event) => onStatusChange(event.target.value as KitchenAdminOrderStatus)}>
+            <option value="received">{adminStatusLabels.received}</option>
+            {adminStatuses.filter((status) => status !== 'received' && status !== 'cancelled').map((status) => <option key={status} value={status}>{adminStatusLabels[status]}</option>)}
+          </select>
+        </label>
+      )}
+      <button type="button" data-testid={`button-expand-supabase-order-${order.orderId}`} aria-expanded={expanded} onClick={onToggle} className="admin-items-toggle">
+        {expanded ? 'Hide items' : `View items (${order.items.length})`}<ChevronDown size={15} className={expanded ? 'rotate-180' : ''} />
+      </button>
+    </div>
+    {expanded && <div data-testid={`panel-supabase-order-items-${order.orderId}`} className="admin-order-items">
+      <p className="eyebrow !text-[hsl(var(--secondary))]">In this order</p>
+      {order.items.length ? <div className="mt-3 space-y-2">{order.items.map((item, index) => <div key={`${item.itemName}-${index}`} className="admin-order-item"><span><strong>{item.quantity} × {item.itemName}</strong>{Object.keys(item.customizations).length > 0 && <span className="ml-2 text-xs text-[hsl(var(--primary-foreground)/.55)]">{Object.entries(item.customizations).map(([key, value]) => `${key}: ${String(value)}`).join(' · ')}</span>}</span></div>)}</div> : <p className="mt-3 text-sm text-[hsl(var(--primary-foreground)/.55)]">No items recorded for this order.</p>}
+    </div>}
   </article>;
 }
 
 function AdminOrderField({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) { return <div><p className="eyebrow text-[10px] !text-[hsl(var(--primary-foreground)/.45)]">{label}</p><p className={`mt-2 break-words text-sm font-semibold ${mono ? 'mono' : ''}`}>{value}</p></div>; }
 
 function AppRouter() {
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
+  const trackOrder = useTrackOrder();
+  const [resume, setResume] = useState(() => {
+    const reference = readActiveOrderReference();
+    return { reference, order: null as Order | null, checking: Boolean(reference), failed: false };
+  });
+  const restoreStarted = useRef(false);
+
+  useEffect(() => {
+    if (restoreStarted.current) return;
+    restoreStarted.current = true;
+    const reference = resume.reference;
+    if (!reference) return;
+    if (location === '/admin') {
+      setResume((current) => ({ ...current, checking: false }));
+      return;
+    }
+
+    void trackOrder.mutateAsync({ data: reference }).then((order) => {
+      if (isTerminalOrderStatus(order.status)) {
+        clearActiveOrderReference(order.id);
+        setResume({
+          reference: null,
+          order: location === '/track' ? order : null,
+          checking: false,
+          failed: false,
+        });
+        return;
+      }
+
+      setResume({ reference, order, checking: false, failed: false });
+      if (location !== '/track') navigate('/track');
+    }).catch((error: unknown) => {
+      console.error('Could not restore the saved order tracking session.', error);
+      const status = typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number'
+        ? error.status
+        : undefined;
+      if (status === 404) {
+        clearActiveOrderReference(reference.orderId);
+        setResume({ reference: null, order: null, checking: false, failed: false });
+        return;
+      }
+      setResume({ reference, order: null, checking: false, failed: true });
+      if (location !== '/track') navigate('/track');
+    });
+  }, [location]);
 
   useEffect(() => {
     const sections = document.querySelectorAll<HTMLElement>('[data-reveal]');
@@ -1328,8 +1642,12 @@ function AppRouter() {
     return () => observer.disconnect();
   }, [location]);
 
-  return <ErrorBoundary resetKey={location}><Switch><Route path="/" component={Home} /><Route path="/menu" component={MenuPage} /><Route path="/checkout" component={CheckoutPage} /><Route path="/track" component={TrackPage} /><Route path="/about" component={AboutPage} /><Route path="/contact" component={ContactPage} /><Route path="/faq" component={FAQPage} /><Route path="/privacy"><LegalPage kind="privacy" /></Route><Route path="/terms"><LegalPage kind="terms" /></Route><Route path="/admin" component={AdminPage} /><Route><NotFound /></Route></Switch></ErrorBoundary>;
+  if (resume.checking) {
+    return <Shell><main className="container-shell flex min-h-[50vh] items-center justify-center py-20"><div className="text-center"><RefreshCw className="mx-auto animate-spin text-[hsl(var(--secondary))]" size={28} /><p className="display mt-5 text-2xl">Finding your latest order.</p><p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">We’re checking its status before taking you back to tracking.</p></div></main></Shell>;
+  }
+
+  return <ErrorBoundary resetKey={location}><Switch><Route path="/" component={Home} /><Route path="/menu" component={MenuPage} /><Route path="/checkout" component={CheckoutPage} /><Route path="/track">{() => <TrackPage initialOrder={resume.order} initialReference={resume.reference} skipAutoLookup={resume.failed} />}</Route><Route path="/about" component={AboutPage} /><Route path="/contact" component={ContactPage} /><Route path="/faq" component={FAQPage} /><Route path="/privacy"><LegalPage kind="privacy" /></Route><Route path="/terms"><LegalPage kind="terms" /></Route><Route path="/admin" component={AdminPage} /><Route><NotFound /></Route></Switch></ErrorBoundary>;
 }
-function NotFound() { return <Shell><main className="container-shell py-24 text-center"><p className="eyebrow">Wrong turn</p><h1 className="display mt-3 text-6xl">That page is<br /><span className="text-[hsl(var(--accent))]">not on the menu.</span></h1><Link href="/" data-testid="link-not-found-home" className="btn-ink mt-8">Back home</Link></main></Shell>; }
+function NotFound() { return <Shell><main className="container-shell py-16"><section className="not-found-panel"><img src={foodImagePath('1626082927389-6cd097cdc6ec')} alt="A plate of fresh food from the De•Bite kitchen" loading="lazy" decoding="async" /><div className="not-found-shade" /><div className="not-found-copy"><p className="eyebrow !text-[hsl(var(--secondary))]">Wrong turn</p><h1 className="display mt-3 text-5xl sm:text-6xl">That page is<br /><span className="text-[hsl(var(--secondary))]">not on the menu.</span></h1><Link href="/" data-testid="link-not-found-home" className="btn-primary mt-8">Back home <ArrowRight size={16} /></Link></div></section></main></Shell>; }
 function App() { const [cart, setCart] = useState<CartLine[]>([]); useEffect(() => { const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]'); if (favicon) favicon.href = logoPath; }, []); const value = useMemo<CartContextValue>(() => { const addToCart = (item: MenuItem, customizations: Record<string, string> = {}, unitPrice = item.price) => setCart((lines) => { const found = lines.find((line) => line.item.id === item.id && sameCustomizations(line.customizations, customizations)); return found ? lines.map((line) => line === found ? { ...line, quantity: line.quantity + 1 } : line) : [...lines, { item, quantity: 1, customizations, unitPrice }]; }); const setQuantity = (itemId: string, quantity: number, customizations: Record<string, string> = {}) => setCart((lines) => lines.map((line) => line.item.id === itemId && sameCustomizations(line.customizations, customizations) ? { ...line, quantity: Math.max(1, quantity) } : line)); const removeFromCart = (itemId: string, customizations: Record<string, string> = {}) => setCart((lines) => lines.filter((line) => !(line.item.id === itemId && sameCustomizations(line.customizations, customizations)))); return { cart, addToCart, setQuantity, removeFromCart, clearCart: () => setCart([]), total: cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0), count: cart.reduce((sum, line) => sum + line.quantity, 0) }; }, [cart]); return <QueryClientProvider client={queryClient}><TooltipProvider><CartContext.Provider value={value}><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><AppRouter /></WouterRouter></CartContext.Provider></TooltipProvider><Toaster /></QueryClientProvider>; }
 export default App;
