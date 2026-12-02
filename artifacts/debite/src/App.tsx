@@ -657,7 +657,6 @@ function Home() {
           />
           <div className="grid gap-6 md:grid-cols-3">
             <article className="testimonial-card">
-              <img src={foodImagePath('1512058564366-18510be2db19')} alt="" loading="lazy" decoding="async" className="testimonial-card-image" />
               <div className="testimonial-card-body">
                 <div className="mb-3 flex items-center gap-1 text-[hsl(var(--secondary))]">
                   {[...Array(5)].map((_, i) => <Star key={i} size={15} fill="currentColor" />)}
@@ -672,7 +671,6 @@ function Home() {
               </div>
             </article>
             <article className="testimonial-card">
-              <img src={foodImagePath('1599020792689-9fde458e7e17')} alt="" loading="lazy" decoding="async" className="testimonial-card-image" />
               <div className="testimonial-card-body">
                 <div className="mb-3 flex items-center gap-1 text-[hsl(var(--secondary))]">
                   {[...Array(5)].map((_, i) => <Star key={i} size={15} fill="currentColor" />)}
@@ -687,7 +685,6 @@ function Home() {
               </div>
             </article>
             <article className="testimonial-card">
-              <img src={foodImagePath('1601050690597-df0568f70950')} alt="" loading="lazy" decoding="async" className="testimonial-card-image" />
               <div className="testimonial-card-body">
                 <div className="mb-3 flex items-center gap-1 text-[hsl(var(--secondary))]">
                   {[...Array(5)].map((_, i) => <Star key={i} size={15} fill="currentColor" />)}
@@ -757,12 +754,11 @@ function Home() {
   );
 }
 
-function Value({ image, icon, title, copy }: { image: string; icon: ReactNode; title: string; copy: string }) {
+function Value({ icon, title, copy }: { icon: ReactNode; title: string; copy: string }) {
   return (
     <article className="value-card">
-      <img src={foodImagePath(image)} alt="" loading="lazy" decoding="async" className="value-card-image" />
       <div className="value-card-content">
-        <div className="mb-4 text-[hsl(var(--accent))]">{icon}</div>
+        <div className="value-card-icon mb-4">{icon}</div>
         <h3 className="font-bold">{title}</h3>
         <p className="mt-2 text-sm leading-6 text-[hsl(var(--muted-foreground))]">{copy}</p>
       </div>
@@ -852,7 +848,7 @@ function MenuPage() {
   const menu = useListMenu({ query: { queryKey: getListMenuQueryKey() } });
   const [active, setActive] = useState('All');
   const [search, setSearch] = useState('');
-  const categories = ['All', 'Starters', 'Rice & Bowls', 'Grills', 'Sides', 'Drinks'];
+  const categories = ['All', ...new Set((menu.data ?? []).map((item) => item.category))];
   const items = (menu.data ?? []).filter((item) =>
     (active === 'All' || item.category === active) &&
     item.name.toLowerCase().includes(search.toLowerCase()),
@@ -1183,9 +1179,9 @@ function AboutPage() {
           <div className="container-shell py-20">
             <SectionTitle eyebrow="What guides us" title="Warmth is a standard." />
             <div className="grid gap-6 md:grid-cols-3">
-              <Value image="1603133872878-684f208fb84b" icon={<Soup />} title="Keep it real" copy="Honest flavours, proper ingredients and portions that respect your appetite." />
-              <Value image="1547592180-85f173990554" icon={<Sparkles />} title="Make it lovely" copy="A little extra care in the details turns a takeaway into a moment worth looking forward to." />
-              <Value image="1544145945-f90425340c7e" icon={<HeartHandshake />} title="Know your people" copy="We cook for Lagos: fast-moving, particular, generous and always ready for one more bite." />
+              <Value icon={<Soup />} title="Keep it real" copy="Honest flavours, proper ingredients and portions that respect your appetite." />
+              <Value icon={<Sparkles />} title="Make it lovely" copy="A little extra care in the details turns a takeaway into a moment worth looking forward to." />
+              <Value icon={<HeartHandshake />} title="Know your people" copy="We cook for Lagos: fast-moving, particular, generous and always ready for one more bite." />
             </div>
           </div>
         </section>

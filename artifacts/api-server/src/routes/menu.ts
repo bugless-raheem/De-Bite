@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, menuItemsTable } from "@workspace/db";
 import {
   ListMenuResponse,
@@ -11,14 +11,22 @@ import {
 const router: IRouter = Router();
 
 const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
-    {
+  {
     id: "vegetable-samosa-platter",
     name: "Vegetable Samosa Platter",
     category: "Starters",
-    description: "Crisp pastry parcels served with bright herb and chilli dips.",
+    description:
+      "Crisp pastry parcels served with bright herb and chilli dips.",
     price: 1800,
-    image: "https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=900&q=85",
-    options: [{ label: "Portion", values: ["5 pcs", "10 pcs"], prices: { "5 pcs": 0, "10 pcs": 1400 } }],
+    image:
+      "https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Portion",
+        values: ["5 pcs", "10 pcs"],
+        prices: { "5 pcs": 0, "10 pcs": 1400 },
+      },
+    ],
     available: true,
     featured: true,
   },
@@ -26,12 +34,22 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "suya",
     name: "Chargrilled Steak Plate",
     category: "Grills",
-    description: "Sliced chargrilled beef with roasted vegetables and a savoury house glaze.",
+    description:
+      "Sliced chargrilled beef with roasted vegetables and a savoury house glaze.",
     price: 4200,
-    image: "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85",
     options: [
-      { label: "Style", values: ["Classic", "Peppercorn"], prices: { Classic: 0, Peppercorn: 500 } },
-      { label: "Portion", values: ["Regular", "Large"], prices: { Regular: 0, Large: 1800 } },
+      {
+        label: "Style",
+        values: ["Classic", "Peppercorn"],
+        prices: { Classic: 0, Peppercorn: 500 },
+      },
+      {
+        label: "Portion",
+        values: ["Regular", "Large"],
+        prices: { Regular: 0, Large: 1800 },
+      },
     ],
     available: true,
     featured: true,
@@ -40,12 +58,22 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "egusi-soup",
     name: "Crispy Samosas",
     category: "Starters",
-    description: "Golden pastry triangles with a savoury filling and fresh dipping sauces.",
+    description:
+      "Golden pastry triangles with a savoury filling and fresh dipping sauces.",
     price: 5800,
-    image: "https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=900&q=85",
     options: [
-      { label: "Filling", values: ["Chicken", "Vegetable"], prices: { Chicken: 0, Vegetable: 0 } },
-      { label: "Portion", values: ["4 pcs", "8 pcs"], prices: { "4 pcs": 0, "8 pcs": 1400 } },
+      {
+        label: "Filling",
+        values: ["Chicken", "Vegetable"],
+        prices: { Chicken: 0, Vegetable: 0 },
+      },
+      {
+        label: "Portion",
+        values: ["4 pcs", "8 pcs"],
+        prices: { "4 pcs": 0, "8 pcs": 1400 },
+      },
     ],
     available: true,
     featured: true,
@@ -54,11 +82,17 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "efo-riro",
     name: "Vegetable Fried Rice",
     category: "Rice & Bowls",
-    description: "Wok-tossed rice with seasonal vegetables, herbs and a savoury finish.",
+    description:
+      "Wok-tossed rice with seasonal vegetables, herbs and a savoury finish.",
     price: 5600,
-    image: "https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=900&q=85",
     options: [
-      { label: "Protein", values: ["Chicken", "Beef", "Shrimp", "Plain"], prices: { Chicken: 0, Beef: 200, Shrimp: 1000, Plain: -1200 } },
+      {
+        label: "Protein",
+        values: ["Chicken", "Beef", "Shrimp", "Plain"],
+        prices: { Chicken: 0, Beef: 200, Shrimp: 1000, Plain: -1200 },
+      },
     ],
     available: true,
     featured: false,
@@ -67,11 +101,17 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "ofada-rice",
     name: "Shrimp Paella",
     category: "Rice & Bowls",
-    description: "Saffron rice with shrimp, peppers and a bright citrus finish.",
+    description:
+      "Saffron rice with shrimp, peppers and a bright citrus finish.",
     price: 6500,
-    image: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=900&q=85",
     options: [
-      { label: "Style", values: ["Classic", "Extra shrimp"], prices: { Classic: 0, "Extra shrimp": 1200 } },
+      {
+        label: "Style",
+        values: ["Classic", "Extra shrimp"],
+        prices: { Classic: 0, "Extra shrimp": 1200 },
+      },
     ],
     available: true,
     featured: false,
@@ -82,8 +122,15 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     category: "Rice & Bowls",
     description: "Light, fluffy rice served with your choice of house topping.",
     price: 5600,
-    image: "https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=900&q=85",
-    options: [{ label: "Topping", values: ["Chicken", "Beef", "Vegetable"], prices: { Chicken: 0, Beef: 200, Vegetable: 0 } }],
+    image:
+      "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Topping",
+        values: ["Chicken", "Beef", "Vegetable"],
+        prices: { Chicken: 0, Beef: 200, Vegetable: 0 },
+      },
+    ],
     available: true,
     featured: false,
   },
@@ -91,12 +138,22 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "jollof-rice",
     name: "Tomato Rice Bowl",
     category: "Rice & Bowls",
-    description: "Fragrant rice in a rich tomato base with herbs and your choice of protein.",
+    description:
+      "Fragrant rice in a rich tomato base with herbs and your choice of protein.",
     price: 4800,
-    image: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=900&q=85",
     options: [
-      { label: "Protein", values: ["Chicken", "Beef", "Turkey", "Plain"], prices: { Chicken: 0, Beef: 200, Turkey: 1000, Plain: -1200 } },
-      { label: "Heat", values: ["Mild", "Hot", "Extra hot"], prices: { Mild: 0, Hot: 0, "Extra hot": 0 } },
+      {
+        label: "Protein",
+        values: ["Chicken", "Beef", "Turkey", "Plain"],
+        prices: { Chicken: 0, Beef: 200, Turkey: 1000, Plain: -1200 },
+      },
+      {
+        label: "Heat",
+        values: ["Mild", "Hot", "Extra hot"],
+        prices: { Mild: 0, Hot: 0, "Extra hot": 0 },
+      },
     ],
     available: true,
     featured: true,
@@ -107,8 +164,15 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     category: "Rice & Bowls",
     description: "Wok-tossed rice with egg, vegetables and savoury aromatics.",
     price: 4800,
-    image: "https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=900&q=85",
-    options: [{ label: "Protein", values: ["Chicken", "Beef", "Turkey", "Plain"], prices: { Chicken: 0, Beef: 200, Turkey: 1000, Plain: -1200 } }],
+    image:
+      "https://images.unsplash.com/photo-1534939561126-855b8675edd7?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Protein",
+        values: ["Chicken", "Beef", "Turkey", "Plain"],
+        prices: { Chicken: 0, Beef: 200, Turkey: 1000, Plain: -1200 },
+      },
+    ],
     available: true,
     featured: false,
   },
@@ -116,10 +180,18 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "coconut-rice",
     name: "Coconut Rice Bowl",
     category: "Rice & Bowls",
-    description: "Fragrant rice with coconut, herbs and a gentle citrus finish.",
+    description:
+      "Fragrant rice with coconut, herbs and a gentle citrus finish.",
     price: 5000,
-    image: "https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?auto=format&fit=crop&w=900&q=85",
-    options: [{ label: "Protein", values: ["Chicken", "Beef", "Turkey", "Plain"], prices: { Chicken: 0, Beef: 200, Turkey: 1000, Plain: -1200 } }],
+    image:
+      "https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Protein",
+        values: ["Chicken", "Beef", "Turkey", "Plain"],
+        prices: { Chicken: 0, Beef: 200, Turkey: 1000, Plain: -1200 },
+      },
+    ],
     available: true,
     featured: false,
   },
@@ -127,12 +199,22 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "grilled-chicken",
     name: "Herb-Grilled Chicken",
     category: "Grills",
-    description: "Tender chicken with rosemary, lemon and a glossy house marinade.",
+    description:
+      "Tender chicken with rosemary, lemon and a glossy house marinade.",
     price: 6500,
-    image: "https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=900&q=85",
     options: [
-      { label: "Finish", values: ["Classic", "Pepper glaze"], prices: { Classic: 0, "Pepper glaze": 500 } },
-      { label: "Portion", values: ["Quarter", "Half"], prices: { Quarter: 0, Half: 4500 } },
+      {
+        label: "Finish",
+        values: ["Classic", "Pepper glaze"],
+        prices: { Classic: 0, "Pepper glaze": 500 },
+      },
+      {
+        label: "Portion",
+        values: ["Quarter", "Half"],
+        prices: { Quarter: 0, Half: 4500 },
+      },
     ],
     available: true,
     featured: true,
@@ -141,10 +223,18 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "peppered-beef",
     name: "Peppercorn Beef",
     category: "Grills",
-    description: "Tender beef with cracked pepper, greens and a glossy pan sauce.",
+    description:
+      "Tender beef with cracked pepper, greens and a glossy pan sauce.",
     price: 5800,
-    image: "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85",
-    options: [{ label: "Finish", values: ["Classic", "Extra pepper"], prices: { Classic: 0, "Extra pepper": 400 } }],
+    image:
+      "https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Finish",
+        values: ["Classic", "Extra pepper"],
+        prices: { Classic: 0, "Extra pepper": 400 },
+      },
+    ],
     available: true,
     featured: false,
   },
@@ -152,12 +242,22 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "asun",
     name: "Garlic Pepper Steak Bites",
     category: "Grills",
-    description: "Smoky steak bites tossed with garlic, peppers and spring onions.",
+    description:
+      "Smoky steak bites tossed with garlic, peppers and spring onions.",
     price: 6200,
-    image: "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1600891964599-f61ba0e24092?auto=format&fit=crop&w=900&q=85",
     options: [
-      { label: "Finish", values: ["Classic", "Extra pepper"], prices: { Classic: 0, "Extra pepper": 400 } },
-      { label: "Portion", values: ["Regular", "Large"], prices: { Regular: 0, Large: 1800 } },
+      {
+        label: "Finish",
+        values: ["Classic", "Extra pepper"],
+        prices: { Classic: 0, "Extra pepper": 400 },
+      },
+      {
+        label: "Portion",
+        values: ["Regular", "Large"],
+        prices: { Regular: 0, Large: 1800 },
+      },
     ],
     available: true,
     featured: false,
@@ -166,12 +266,22 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "pepper-soup",
     name: "Roasted Vegetable Bowl",
     category: "Rice & Bowls",
-    description: "Seasonal roasted vegetables, grains and a bright house dressing.",
+    description:
+      "Seasonal roasted vegetables, grains and a bright house dressing.",
     price: 5200,
-    image: "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85",
     options: [
-      { label: "Base", values: ["Basmati", "Quinoa"], prices: { Basmati: 0, Quinoa: 700 } },
-      { label: "Dressing", values: ["Herb", "Chilli"], prices: { Herb: 0, Chilli: 0 } },
+      {
+        label: "Base",
+        values: ["Basmati", "Quinoa"],
+        prices: { Basmati: 0, Quinoa: 700 },
+      },
+      {
+        label: "Dressing",
+        values: ["Herb", "Chilli"],
+        prices: { Herb: 0, Chilli: 0 },
+      },
     ],
     available: true,
     featured: false,
@@ -182,8 +292,15 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     category: "Starters",
     description: "Golden bite-size chicken with a warm, glossy dipping sauce.",
     price: 6500,
-    image: "https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=900&q=85",
-    options: [{ label: "Sauce", values: ["Herb", "Chilli"], prices: { Herb: 0, Chilli: 0 } }],
+    image:
+      "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Sauce",
+        values: ["Herb", "Chilli"],
+        prices: { Herb: 0, Chilli: 0 },
+      },
+    ],
     available: true,
     featured: false,
   },
@@ -193,7 +310,8 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     category: "Sides",
     description: "Roasted vegetables, greens and bright pickled accents.",
     price: 1800,
-    image: "https://images.unsplash.com/photo-1599020792689-9fde458e7e17?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1599020792689-9fde458e7e17?auto=format&fit=crop&w=900&q=85",
     options: [],
     available: true,
     featured: false,
@@ -204,7 +322,8 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     category: "Starters",
     description: "Golden pastry bites with fresh herb and chilli dips.",
     price: 2200,
-    image: "https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=900&q=85",
     options: [],
     available: true,
     featured: false,
@@ -215,7 +334,8 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     category: "Drinks",
     description: "A bright citrus cooler with a sparkling finish.",
     price: 2200,
-    image: "https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=900&q=85",
     options: [],
     available: true,
     featured: false,
@@ -226,7 +346,8 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     category: "Drinks",
     description: "A chilled berry and lime cooler with a fresh citrus finish.",
     price: 1500,
-    image: "https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=900&q=85",
     options: [],
     available: true,
     featured: false,
@@ -237,32 +358,234 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     category: "Drinks",
     description: "A chilled lemon soda served bright and refreshing.",
     price: 800,
-    image: "https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=900&q=85",
+    image:
+      "https://images.unsplash.com/photo-1536935338788-846bb9981813?auto=format&fit=crop&w=900&q=85",
     options: [],
     available: true,
     featured: false,
   },
+  {
+    id: "puff-puff",
+    name: "Chocolate Fudge Cake Slice",
+    category: "Desserts",
+    description:
+      "A soft chocolate sponge layered with rich fudge and finished for sharing.",
+    price: 1800,
+    image:
+      "https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=900&q=85",
+    options: [],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "creamy-chicken-pasta",
+    name: "Creamy Chicken Pasta",
+    category: "Pasta & Noodles",
+    description:
+      "Tender chicken and pasta tossed in a silky, herb-flecked cream sauce.",
+    price: 5800,
+    image:
+      "https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Portion",
+        values: ["Regular", "Large"],
+        prices: { Regular: 0, Large: 1200 },
+      },
+    ],
+    available: true,
+    featured: true,
+  },
+  {
+    id: "firecracker-chicken-wings",
+    name: "Firecracker Chicken Wings",
+    category: "Starters",
+    description:
+      "Crisp wings tossed in a sticky chilli glaze with a cool house dip.",
+    price: 5200,
+    image:
+      "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Portion",
+        values: ["6 pcs", "12 pcs"],
+        prices: { "6 pcs": 0, "12 pcs": 1800 },
+      },
+    ],
+    available: true,
+    featured: true,
+  },
+  {
+    id: "debite-smash-burger",
+    name: "De-Bite Smash Burger",
+    category: "Burgers",
+    description:
+      "A seared beef patty, melting cheese, crisp lettuce and house sauce.",
+    price: 5800,
+    image:
+      "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Add-on",
+        values: ["Classic", "Extra cheese"],
+        prices: { Classic: 0, "Extra cheese": 500 },
+      },
+    ],
+    available: true,
+    featured: true,
+  },
+  {
+    id: "seafood-noodle-bowl",
+    name: "Seafood Noodle Bowl",
+    category: "Pasta & Noodles",
+    description:
+      "Springy noodles with prawns, greens and a warming savoury broth.",
+    price: 6200,
+    image:
+      "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Heat",
+        values: ["Mild", "Hot"],
+        prices: { Mild: 0, Hot: 0 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "grilled-fish-plate",
+    name: "Grilled Fish Plate",
+    category: "Grills",
+    description:
+      "A delicately grilled fish fillet with fresh greens and bright citrus.",
+    price: 6500,
+    image:
+      "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Finish",
+        values: ["Herb butter", "Pepper glaze"],
+        prices: { "Herb butter": 0, "Pepper glaze": 400 },
+      },
+    ],
+    available: true,
+    featured: true,
+  },
+  {
+    id: "garden-salad-bowl",
+    name: "Garden Salad Bowl",
+    category: "Sides",
+    description:
+      "Crunchy market greens, ripe vegetables and a light citrus dressing.",
+    price: 3200,
+    image:
+      "https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Add-on",
+        values: ["Garden", "Grilled chicken"],
+        prices: { Garden: 0, "Grilled chicken": 1800 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "pepper-chicken-flatbread",
+    name: "Pepper Chicken Flatbread",
+    category: "Pizza & Flatbreads",
+    description:
+      "A crisp flatbread topped with spiced chicken, peppers and melted cheese.",
+    price: 5500,
+    image:
+      "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Size",
+        values: ["Regular", "Large"],
+        prices: { Regular: 0, Large: 1500 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "double-beef-burger",
+    name: "Double Beef Burger",
+    category: "Burgers",
+    description:
+      "Two juicy beef patties layered with cheddar, pickles and house relish.",
+    price: 6500,
+    image:
+      "https://images.unsplash.com/photo-1565299507177-b0ac66763828?auto=format&fit=crop&w=900&q=85",
+    options: [],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "roasted-vegetable-pasta",
+    name: "Roasted Vegetable Pasta",
+    category: "Pasta & Noodles",
+    description:
+      "Pasta with sweet roasted vegetables, fresh herbs and a tomato finish.",
+    price: 4800,
+    image:
+      "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=85",
+    options: [
+      {
+        label: "Portion",
+        values: ["Regular", "Large"],
+        prices: { Regular: 0, Large: 1000 },
+      },
+    ],
+    available: true,
+    featured: false,
+  },
+  {
+    id: "suya-flatbread",
+    name: "Suya Flatbread",
+    category: "Pizza & Flatbreads",
+    description:
+      "A golden flatbread with smoky suya-spiced beef, onions and herbs.",
+    price: 5800,
+    image:
+      "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=85",
+    options: [],
+    available: true,
+    featured: true,
+  },
 ];
 
-let seeded = false;
+let seedPromise: Promise<void> | undefined;
 
-async function ensureMenuSeed() {
-  if (seeded) return;
-  for (const item of seedMenu) {
-    await db.insert(menuItemsTable).values(item).onConflictDoUpdate({
+async function seedMenuItems(): Promise<void> {
+  await db
+    .insert(menuItemsTable)
+    .values(seedMenu)
+    .onConflictDoUpdate({
       target: menuItemsTable.id,
       set: {
-        name: item.name,
-        category: item.category,
-        description: item.description,
-        price: item.price,
-        image: item.image,
-        options: item.options,
-        featured: item.featured,
+        name: sql`excluded.name`,
+        category: sql`excluded.category`,
+        description: sql`excluded.description`,
+        price: sql`excluded.price`,
+        image: sql`excluded.image`,
+        options: sql`excluded.options`,
+        featured: sql`excluded.featured`,
       },
     });
+}
+
+function ensureMenuSeed(): Promise<void> {
+  if (!seedPromise) {
+    seedPromise = seedMenuItems().catch((error: unknown) => {
+      seedPromise = undefined;
+      throw error;
+    });
   }
-  seeded = true;
+
+  return seedPromise;
 }
 
 router.get("/menu", async (req, res): Promise<void> => {
@@ -290,9 +613,11 @@ router.patch("/menu/:id/availability", async (req, res): Promise<void> => {
     return;
   }
 
-  req.log.info({ menuItemId: updated.id, available: updated.available }, "Menu availability updated");
+  req.log.info(
+    { menuItemId: updated.id, available: updated.available },
+    "Menu availability updated",
+  );
   res.json(UpdateMenuAvailabilityResponse.parse(updated));
 });
 
 export default router;
-
