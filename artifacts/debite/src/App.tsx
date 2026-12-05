@@ -76,6 +76,52 @@ type KitchenAdminOrderStatus = Exclude<AdminOrderStatus, 'cancelled'>;
 type ActiveOrderReference = { orderId: string; phone: string };
 const ACTIVE_ORDER_STORAGE_KEY = 'debite.active-order.v1';
 const MENU_QUERY_STALE_TIME_MS = 30_000;
+const MENU_PREVIEW: MenuItem[] = [
+  {
+    id: 'vegetable-samosa-platter',
+    name: 'Vegetable Samosa Platter',
+    category: 'Starters',
+    description: 'Crisp pastry parcels served with bright herb and chilli dips.',
+    price: 1800,
+    image: 'https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=900&q=85',
+    options: [],
+    available: true,
+    featured: true,
+  },
+  {
+    id: 'suya',
+    name: 'Chargrilled Steak Plate',
+    category: 'Grills',
+    description: 'Sliced chargrilled beef with roasted vegetables and a savoury house glaze.',
+    price: 4200,
+    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85',
+    options: [],
+    available: true,
+    featured: true,
+  },
+  {
+    id: 'egusi-soup',
+    name: 'Crispy Samosas',
+    category: 'Starters',
+    description: 'Golden pastry triangles with a savoury filling and fresh dipping sauces.',
+    price: 5800,
+    image: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=900&q=85',
+    options: [],
+    available: true,
+    featured: true,
+  },
+  {
+    id: 'jollof-rice',
+    name: 'Tomato Rice Bowl',
+    category: 'Rice & Bowls',
+    description: 'Fragrant rice in a rich tomato base with herbs and your choice of protein.',
+    price: 4800,
+    image: 'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=900&q=85',
+    options: [],
+    available: true,
+    featured: true,
+  },
+];
 const queryClient = new QueryClient();
 
 function readActiveOrderReference(): ActiveOrderReference | null {
@@ -544,11 +590,12 @@ function HowItWorksSection() {
 }
 
 function Home() {
-  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey(), staleTime: MENU_QUERY_STALE_TIME_MS } });
+  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey(), staleTime: MENU_QUERY_STALE_TIME_MS, placeholderData: MENU_PREVIEW } });
   const [activeCategory, setActiveCategory] = useState('All');
   const categories = ['All', 'Rice & Bowls', 'Grills', 'Pasta & Noodles', 'Burgers', 'Pizza & Flatbreads'];
 
-  const items = menu.data ?? [];
+  const items = menu.data ?? MENU_PREVIEW;
+  const showingPreview = !menu.data || menu.isPlaceholderData;
   const filtered = items.filter((item) => {
     if (!item.available) return false;
     if (activeCategory === 'All') return item.featured;
@@ -593,6 +640,7 @@ function Home() {
                     type="button"
                     key={cat}
                     onClick={() => setActiveCategory(cat)}
+                    disabled={showingPreview}
                     aria-pressed={activeCategory === cat}
                     className={`home-category-tile ${activeCategory === cat ? 'active' : ''}`}
                   >
@@ -621,12 +669,18 @@ function Home() {
               Browse full menu <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>
+          {showingPreview && (
+            <p role="status" className="mb-5 text-sm text-[hsl(var(--muted-foreground))]">
+              {menu.isError ? 'Live menu unavailable. Showing a preview; ordering will be ready when the menu reconnects.' : 'Showing a quick preview while we check current prices and availability.'}
+              {menu.isError && <button type="button" onClick={() => menu.refetch()} className="ml-2 font-bold text-[hsl(var(--accent))] underline">Try again</button>}
+            </p>
+          )}
           {menu.isLoading ? (
             <LoadingBlocks />
           ) : displayItems.length ? (
             <div className="stagger-grid home-featured-grid grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {displayItems.map((item) => (
-                <MenuCard key={item.id} item={item} compact />
+                <MenuCard key={item.id} item={item} compact preview={showingPreview} />
               ))}
             </div>
           ) : (
@@ -834,7 +888,7 @@ function PromiseCard({ image, alt, label, title, copy }: { image: string; alt: s
   );
 }
 
-function MenuCard({ item, compact = false }: { item: MenuItem; compact?: boolean }) {
+function MenuCard({ item, compact = false, preview = false }: { item: MenuItem; compact?: boolean; preview?: boolean }) {
   const { addToCart } = useCart();
   const [customizing, setCustomizing] = useState(false);
   const [selected, setSelected] = useState<Record<string, string>>({});
@@ -859,9 +913,9 @@ function MenuCard({ item, compact = false }: { item: MenuItem; compact?: boolean
       {item.image && <div className="menu-image-shade" aria-hidden="true" />}
       <div className="menu-card-badges">
         <span className="menu-category-badge">{item.category}</span>
-        {item.available && <span className="menu-availability-badge"><span /> Available</span>}
+        {item.available && !preview && <span className="menu-availability-badge"><span /> Available</span>}
       </div>
-      {!item.available && <span className="menu-unavailable-overlay">Sold out for now</span>}
+      {!item.available && !preview && <span className="menu-unavailable-overlay">Sold out for now</span>}
     </div>
     <div className="menu-card-body p-4 sm:p-5">
       <div className="menu-card-heading">
@@ -886,28 +940,32 @@ function MenuCard({ item, compact = false }: { item: MenuItem; compact?: boolean
       <button
         type="button"
         data-testid={`button-add-${item.id}`}
-        disabled={!item.available}
+        disabled={preview || !item.available}
         onClick={() => item.options.length > 0 && !customizing ? setCustomizing(true) : add()}
         className={`menu-add-button group/add mt-5 flex w-full items-center justify-between gap-3 rounded-full px-4 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${justAdded ? 'menu-add-button-added' : ''}`}
       >
         <span className="flex items-center gap-2">
-          {!item.available ? <><X size={16} /> Currently unavailable</> : justAdded ? <><Check size={16} /> Added to order!</> : customizing ? <><Plus size={16} /> Add with choices</> : <><Plus size={16} /> {item.options.length ? 'Customise & add' : 'Add to order'}</>}
+          {preview ? <><RefreshCw size={16} className="animate-spin" /> Checking live menu...</> : !item.available ? <><X size={16} /> Currently unavailable</> : justAdded ? <><Check size={16} /> Added to order!</> : customizing ? <><Plus size={16} /> Add with choices</> : <><Plus size={16} /> {item.options.length ? 'Customise & add' : 'Add to order'}</>}
         </span>
-        {item.available && !justAdded && <ArrowRight size={16} aria-hidden="true" />}
+        {item.available && !preview && !justAdded && <ArrowRight size={16} aria-hidden="true" />}
       </button>
     </div>
   </article>;
 }
 
 function MenuPage() {
-  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey(), staleTime: MENU_QUERY_STALE_TIME_MS } });
+  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey(), staleTime: MENU_QUERY_STALE_TIME_MS, placeholderData: MENU_PREVIEW } });
   const [active, setActive] = useState('All');
   const [search, setSearch] = useState('');
-  const categories = ['All', ...new Set((menu.data ?? []).map((item) => item.category))];
-  const items = (menu.data ?? []).filter((item) =>
+  const [visibleCount, setVisibleCount] = useState(4);
+  const menuItems = menu.data ?? MENU_PREVIEW;
+  const showingPreview = !menu.data || menu.isPlaceholderData;
+  const categories = ['All', ...new Set(menuItems.map((item) => item.category))];
+  const filteredItems = menuItems.filter((item) =>
     (active === 'All' || item.category === active) &&
     item.name.toLowerCase().includes(search.toLowerCase()),
   );
+  const items = filteredItems.slice(0, visibleCount);
 
   return (
     <Shell>
@@ -938,7 +996,11 @@ function MenuPage() {
                   type="button"
                   key={category}
                   data-testid={`button-category-${category.toLowerCase().replaceAll(' ', '-')}`}
-                  onClick={() => setActive(category)}
+                  onClick={() => {
+                    setActive(category);
+                    setVisibleCount(4);
+                  }}
+                  disabled={showingPreview}
                   aria-pressed={active === category}
                   className={`menu-filter-chip ${active === category ? 'active' : ''}`}
                 >
@@ -955,7 +1017,11 @@ function MenuPage() {
                 aria-label="Search menu items"
                 data-testid="input-menu-search"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                disabled={showingPreview}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setVisibleCount(4);
+                }}
                 placeholder="Search dishes"
                 className="menu-search-input"
               />
@@ -963,7 +1029,11 @@ function MenuPage() {
                 <button
                   type="button"
                   data-testid="button-clear-menu-search"
-                  onClick={() => setSearch('')}
+                  disabled={showingPreview}
+                  onClick={() => {
+                    setSearch('');
+                    setVisibleCount(4);
+                  }}
                   aria-label="Clear menu search"
                   className="menu-search-clear"
                 >
@@ -972,8 +1042,18 @@ function MenuPage() {
               )}
             </div>
           </div>
+          {showingPreview && (
+            <div role="status" className="mb-5 flex flex-wrap items-center gap-3 text-sm text-[hsl(var(--muted-foreground))]">
+              <span>{menu.isError ? 'Live menu unavailable. Showing a preview; ordering will be ready when the menu reconnects.' : 'Showing a quick preview while we check current prices and availability.'}</span>
+              {menu.isError && <button type="button" data-testid="button-retry-menu" onClick={() => menu.refetch()} className="font-bold text-[hsl(var(--accent))] underline"><RefreshCw size={14} className="mr-1 inline" /> Try again</button>}
+            </div>
+          )}
           <div id="menu-results" className="menu-results">
-            {menu.isLoading ? (
+            {showingPreview ? (
+              <div className="stagger-grid menu-results-grid grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {items.map((item) => <MenuCard key={item.id} item={item} preview />)}
+              </div>
+            ) : menu.isLoading ? (
               <LoadingBlocks />
             ) : menu.isError ? (
               <EmptyMessage
@@ -989,8 +1069,20 @@ function MenuPage() {
               <EmptyMessage
                 title="Nothing here yet."
                 copy="Try another category or search term. Our kitchen is adding more good things soon."
-                action={<button type="button" data-testid="button-clear-menu-filter" onClick={() => { setActive('All'); setSearch(''); }} className="btn-primary">Show everything</button>}
+                action={<button type="button" data-testid="button-clear-menu-filter" onClick={() => { setActive('All'); setSearch(''); setVisibleCount(4); }} className="btn-primary">Show everything</button>}
               />
+            )}
+            {!menu.isLoading && !menu.isError && items.length < filteredItems.length && (
+              <div className="mt-8 flex justify-center">
+                <button
+                  type="button"
+                  data-testid="button-load-more-menu"
+                  onClick={() => setVisibleCount((count) => Math.min(count + 4, filteredItems.length))}
+                  className="btn-ink"
+                >
+                  <ChevronDown size={16} /> Show {Math.min(4, filteredItems.length - items.length)} more dishes
+                </button>
+              </div>
             )}
           </div>
         </section>
