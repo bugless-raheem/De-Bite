@@ -75,6 +75,7 @@ type KitchenOrderStatus = Exclude<OrderStatus, 'cancelled'>;
 type KitchenAdminOrderStatus = Exclude<AdminOrderStatus, 'cancelled'>;
 type ActiveOrderReference = { orderId: string; phone: string };
 const ACTIVE_ORDER_STORAGE_KEY = 'debite.active-order.v1';
+const MENU_QUERY_STALE_TIME_MS = 30_000;
 const queryClient = new QueryClient();
 
 function readActiveOrderReference(): ActiveOrderReference | null {
@@ -543,7 +544,7 @@ function HowItWorksSection() {
 }
 
 function Home() {
-  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey() } });
+  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey(), staleTime: MENU_QUERY_STALE_TIME_MS } });
   const [activeCategory, setActiveCategory] = useState('All');
   const categories = ['All', 'Rice & Bowls', 'Grills', 'Pasta & Noodles', 'Burgers', 'Pizza & Flatbreads'];
 
@@ -899,7 +900,7 @@ function MenuCard({ item, compact = false }: { item: MenuItem; compact?: boolean
 }
 
 function MenuPage() {
-  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey() } });
+  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey(), staleTime: MENU_QUERY_STALE_TIME_MS } });
   const [active, setActive] = useState('All');
   const [search, setSearch] = useState('');
   const categories = ['All', ...new Set((menu.data ?? []).map((item) => item.category))];
@@ -1422,7 +1423,7 @@ function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
  function LegacyAdminPage() {
   const client = useQueryClient();
   const orders = useListOrders({ query: { queryKey: getListOrdersQueryKey() } });
-  const menu = useListMenu({ query: { queryKey: getListMenuQueryKey() } });
+   const menu = useListMenu({ query: { queryKey: getListMenuQueryKey(), staleTime: MENU_QUERY_STALE_TIME_MS } });
   const payment = useUpdateOrderPayment();
   const status = useUpdateOrderStatus();
   const availability = useUpdateMenuAvailability();

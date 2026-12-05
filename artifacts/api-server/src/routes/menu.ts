@@ -733,10 +733,49 @@ function ensureMenuSeed(): Promise<void> {
   return seedPromise;
 }
 
-router.get("/menu", async (req, res): Promise<void> => {
+const MENU_CACHE_TTL_MS = 30_000;
+
+async function loadMenuItems() {
   await ensureMenuSeed();
   const items = await db.select().from(menuItemsTable);
-  res.json(ListMenuResponse.parse(items));
+  return ListMenuResponse.parse(items);
+}
+
+type MenuItems = Awaited<ReturnType<typeof loadMenuItems>>;
+let cachedMenuItems: MenuItems | undefined;
+let menuCacheExpiresAt = 0;
+let menuCacheVersion = 0;
+let menuLoadPromise: Promise<MenuItems> | undefined;
+
+function getMenuItems(): Promise<MenuItems> {
+  if (cachedMenuItems && Date.now() < menuCacheExpiresAt) {
+    return Promise.resolve(cachedMenuItems);
+  }
+
+  if (!menuLoadPromise) {
+    const cacheVersion = menuCacheVersion;
+    let request: Promise<MenuItems>;
+    request = loadMenuItems()
+      .then((items) => {
+        if (cacheVersion === menuCacheVersion) {
+          cachedMenuItems = items;
+          menuCacheExpiresAt = Date.now() + MENU_CACHE_TTL_MS;
+        }
+        return items;
+      })
+      .finally(() => {
+        if (menuLoadPromise === request) {
+          menuLoadPromise = undefined;
+        }
+      });
+    menuLoadPromise = request;
+  }
+
+  return menuLoadPromise;
+}
+
+router.get("/menu", async (req, res): Promise<void> => {
+  res.json(await getMenuItems());
 });
 
 router.patch("/menu/:id/availability", async (req, res): Promise<void> => {
@@ -756,6 +795,18 @@ router.patch("/menu/:id/availability", async (req, res): Promise<void> => {
   if (!updated) {
     res.status(404).json({ error: "Menu item not found" });
     return;
+  }
+
+  menuCacheVersion += 1;
+  menuLoadPromise = undefined;
+  if (cachedMenuItems && Date.now() < menuCacheExpiresAt) {
+    cachedMenuItems = cachedMenuItems.map((item) =>
+      item.id === updated.id ? { ...item, available: updated.available } : item,
+    );
+    menuCacheExpiresAt = Date.now() + MENU_CACHE_TTL_MS;
+  } else {
+    cachedMenuItems = undefined;
+    menuCacheExpiresAt = 0;
   }
 
   req.log.info(
