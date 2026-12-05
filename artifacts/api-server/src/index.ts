@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { warmMenuCache } from "./routes/menu";
 import { pool } from "@workspace/db";
 import { getErrorCode, isDatabaseConnectionErrorCode } from "./lib/error-code";
 
@@ -47,6 +48,12 @@ async function startServer() {
     }
 
     logger.info({ port }, "Server listening");
+    void warmMenuCache().catch((error: unknown) => {
+      logger.error(
+        { errorCode: getErrorCode(error) },
+        "Menu cache warmup failed",
+      );
+    });
   });
 }
 

@@ -733,7 +733,7 @@ function ensureMenuSeed(): Promise<void> {
   return seedPromise;
 }
 
-const MENU_CACHE_TTL_MS = 30_000;
+const MENU_CACHE_TTL_MS = 5 * 60_000;
 
 async function loadMenuItems() {
   await ensureMenuSeed();
@@ -772,6 +772,10 @@ function getMenuItems(): Promise<MenuItems> {
   }
 
   return menuLoadPromise;
+}
+
+export async function warmMenuCache(): Promise<void> {
+  await getMenuItems();
 }
 
 router.get("/menu", async (req, res): Promise<void> => {
