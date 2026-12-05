@@ -1,4 +1,4 @@
-import { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type ImgHTMLAttributes, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight, BadgeCheck, Check, ChevronDown, Clock3, Coffee, Flame, HeartHandshake, Instagram, MapPin, Menu as MenuIcon, MessageCircle, Minus, PackageCheck,
@@ -41,7 +41,22 @@ const useCart = () => {
 };
 
 const naira = (amount: number) => `₦${amount.toLocaleString('en-NG')}`;
-const foodImagePath = (photoId: string) => `${import.meta.env.BASE_URL}images/food/${photoId}.webp`;
+const foodImagePath = (photoId: string, size: 'small' | 'medium' | 'optimized' = 'optimized') =>
+  `${import.meta.env.BASE_URL}images/food-${size}/${photoId}.webp`;
+const foodImageSrcSet = (src: string | undefined) => {
+  const photoId = src?.match(/\/images\/food-optimized\/([a-z0-9-]+)\.webp$/i)?.[1];
+  return photoId
+    ? `${foodImagePath(photoId, 'small')} 480w, ${foodImagePath(photoId, 'medium')} 800w, ${src} 1200w`
+    : undefined;
+};
+function FoodImage({
+  src,
+  sizes = '100vw',
+  ...props
+}: Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'srcSet' | 'sizes'> & { src: string | undefined; sizes?: string }) {
+  const srcSet = foodImageSrcSet(src);
+  return <img src={src} srcSet={srcSet} sizes={srcSet ? sizes : undefined} {...props} />;
+}
 const peopleImagePath = (fileName: string) => `${import.meta.env.BASE_URL}images/people/${fileName}`;
 const localFoodImage = (image: string | null | undefined) => {
   const photoId = image?.match(/^https?:\/\/images\.unsplash\.com\/photo-([a-z0-9-]+)/i)?.[1];
@@ -300,8 +315,9 @@ function HeroSection() {
                 className={`hero-food-card ${index === activeSlide ? 'is-active' : ''}`}
               >
                 <span className="hero-food-card-image">
-                  <img
+                  <FoodImage
                     src={slide.url}
+                    sizes="(min-width: 768px) 40vw, 80vw"
                     alt=""
                     loading={index === 0 ? 'eager' : 'lazy'}
                     decoding="async"
@@ -666,7 +682,7 @@ function Home() {
               />
             </div>
             <div className="promise-cta mt-8">
-              <img src={foodImagePath('1512621776951-a57141f2eefd')} alt="" aria-hidden="true" loading="lazy" decoding="async" className="promise-cta-image" />
+              <FoodImage src={foodImagePath('1512621776951-a57141f2eefd')} alt="" aria-hidden="true" loading="lazy" decoding="async" className="promise-cta-image" />
               <div className="promise-cta-copy">
                 <p className="eyebrow !text-[hsl(var(--secondary))]">From our kitchen to yours</p>
                 <h3 className="display mt-2 text-3xl sm:text-4xl">Ready to find your new favourite?</h3>
@@ -740,7 +756,7 @@ function Home() {
         {/* Section 6: Catering & Group Orders Promotional Banner */}
         <section data-reveal className="container-shell pb-20">
           <div className="relative overflow-hidden rounded-[2.5rem] bg-[hsl(var(--primary))] p-8 text-[hsl(var(--primary-foreground))] shadow-[var(--shadow-md)] sm:p-14">
-            <img src={foodImagePath('1544025162-d76694265947')} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-25" />
+            <FoodImage src={foodImagePath('1544025162-d76694265947')} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-25" />
             <div className="absolute inset-0 bg-gradient-to-br from-[hsl(var(--primary)/.94)] to-[hsl(var(--primary)/.78)]" />
             <div className="absolute -right-16 -bottom-16 w-80 h-80 rounded-full bg-[hsl(var(--secondary)/.18)] blur-3xl pointer-events-none" />
             <div className="relative z-10 grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center">
@@ -774,7 +790,7 @@ function Home() {
         {/* Preserved dinner plans CTA */}
         <section data-reveal className="container-shell pb-20">
           <div className="dinner-cta">
-            <img src={foodImagePath('1555939594-58d7cb561ad1')} alt="" aria-hidden="true" loading="lazy" decoding="async" className="dinner-cta-image" />
+            <FoodImage src={foodImagePath('1555939594-58d7cb561ad1')} alt="" aria-hidden="true" loading="lazy" decoding="async" className="dinner-cta-image" />
             <div className="dinner-cta-copy">
               <div>
                 <p className="eyebrow !text-[hsl(var(--primary))]">Dinner plans, sorted</p>
@@ -806,7 +822,7 @@ function Value({ icon, title, copy }: { icon: ReactNode; title: string; copy: st
 function PromiseCard({ image, alt, label, title, copy }: { image: string; alt: string; label: string; title: string; copy: string }) {
   return (
     <article className="promise-card" data-reveal>
-      <img src={image} alt={alt} loading="lazy" decoding="async" className="promise-card-image" />
+      <FoodImage src={image} alt={alt} loading="lazy" decoding="async" className="promise-card-image" />
       <div className="promise-card-overlay" aria-hidden="true" />
       <div className="promise-card-content">
         <p className="promise-card-label">{label}</p>
@@ -822,6 +838,7 @@ function MenuCard({ item, compact = false }: { item: MenuItem; compact?: boolean
   const [customizing, setCustomizing] = useState(false);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [justAdded, setJustAdded] = useState(false);
+  const image = localFoodImage(item.image);
 
   const adjustment = Object.entries(selected).reduce((sum, [label, value]) => sum + (item.options.find((option) => option.label === label)?.prices[value] ?? 0), 0);
   const add = () => {
@@ -834,7 +851,7 @@ function MenuCard({ item, compact = false }: { item: MenuItem; compact?: boolean
   return <article data-testid={`card-menu-item-${item.id}`} className="menu-card group">
     <div className={`menu-card-media relative overflow-hidden bg-[hsl(var(--muted))] ${compact ? 'aspect-[1.08]' : 'aspect-[1.2]'}`}>
       {item.image ? (
-        <img src={localFoodImage(item.image)} alt={item.name} loading="lazy" decoding="async" className="menu-image h-full w-full object-cover" />
+        <FoodImage src={image} sizes="(min-width: 1024px) 32vw, (min-width: 640px) 48vw, 100vw" alt={item.name} loading="lazy" decoding="async" className="menu-image h-full w-full object-cover" />
       ) : (
         <div className="flex h-full items-center justify-center"><Soup size={42} className="text-[hsl(var(--secondary))]" /></div>
       )}
@@ -904,7 +921,7 @@ function MenuPage() {
             </a>
           </div>
           <div className="menu-hero-orbit" aria-hidden="true">
-            <img src={foodImagePath('1525351484163-7529414344d8')} alt="" className="menu-hero-image" />
+            <FoodImage src={foodImagePath('1525351484163-7529414344d8')} sizes="(min-width: 768px) 40vw, 85vw" alt="" loading="eager" decoding="async" fetchPriority="high" className="menu-hero-image" />
             <div className="menu-hero-seal">
               <Utensils size={38} strokeWidth={1.4} />
               <span>Made with care</span>
@@ -1044,7 +1061,7 @@ function CheckoutPage() {
       window.open(`https://wa.me/2348124379140?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
     }});
   };
-  if (sentOrder) return <Shell><main className="container-shell py-20"><div className="checkout-confirmation mx-auto max-w-xl rounded-[2rem] border border-[hsl(var(--border))] bg-[hsl(var(--card))] text-center shadow-[var(--shadow-md)]"><img src={foodImagePath('1578985545062-69928b1d9587')} alt="A freshly prepared De•Bite meal" loading="lazy" decoding="async" /><div className="checkout-confirmation-copy p-8 sm:p-12"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[hsl(var(--secondary)/.22)] text-[hsl(var(--primary))]"><BadgeCheck size={32} /></div><p className="eyebrow mt-7">Order received</p><h1 className="display mt-3 text-5xl">You’re almost there.</h1><p className="mt-4 leading-7 text-[hsl(var(--muted-foreground))]">Your order <strong>{sentOrder.id}</strong> is saved. Complete the handoff in WhatsApp so we can confirm your kitchen time.</p><p className="mt-4 text-sm leading-6 text-[hsl(var(--muted-foreground))]">{trackingReferenceSaved ? 'Your tracking details are saved on this device. Open tracking anytime to follow your order.' : 'Keep your order ID and phone number handy; this device could not save your tracking details.'}</p><div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center"><a href={`https://wa.me/2348124379140?text=${encodeURIComponent(`Hello De•Bite 👋 Following up on order ${sentOrder.id}.`)}`} target="_blank" rel="noreferrer" data-testid="link-reopen-whatsapp" className="btn-primary"><MessageCircle size={17} /> Open WhatsApp</a><Link href="/track" data-testid="link-track-new-order" className="btn-ink">Track order</Link></div></div></div></main></Shell>;
+  if (sentOrder) return <Shell><main className="container-shell py-20"><div className="checkout-confirmation mx-auto max-w-xl rounded-[2rem] border border-[hsl(var(--border))] bg-[hsl(var(--card))] text-center shadow-[var(--shadow-md)]"><FoodImage src={foodImagePath('1578985545062-69928b1d9587')} alt="A freshly prepared De•Bite meal" loading="lazy" decoding="async" /><div className="checkout-confirmation-copy p-8 sm:p-12"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[hsl(var(--secondary)/.22)] text-[hsl(var(--primary))]"><BadgeCheck size={32} /></div><p className="eyebrow mt-7">Order received</p><h1 className="display mt-3 text-5xl">You’re almost there.</h1><p className="mt-4 leading-7 text-[hsl(var(--muted-foreground))]">Your order <strong>{sentOrder.id}</strong> is saved. Complete the handoff in WhatsApp so we can confirm your kitchen time.</p><p className="mt-4 text-sm leading-6 text-[hsl(var(--muted-foreground))]">{trackingReferenceSaved ? 'Your tracking details are saved on this device. Open tracking anytime to follow your order.' : 'Keep your order ID and phone number handy; this device could not save your tracking details.'}</p><div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center"><a href={`https://wa.me/2348124379140?text=${encodeURIComponent(`Hello De•Bite 👋 Following up on order ${sentOrder.id}.`)}`} target="_blank" rel="noreferrer" data-testid="link-reopen-whatsapp" className="btn-primary"><MessageCircle size={17} /> Open WhatsApp</a><Link href="/track" data-testid="link-track-new-order" className="btn-ink">Track order</Link></div></div></div></main></Shell>;
   return <Shell><main className="container-shell pb-20 pt-14"><div className="checkout-intro mb-10"><div><p className="eyebrow mb-3">Almost home</p><h1 className="display text-5xl sm:text-7xl">Your order,<br /><span className="text-[hsl(var(--accent))]">your way.</span></h1><p className="mt-4 max-w-md text-sm leading-6 text-[hsl(var(--muted-foreground))]">A few thoughtful details, then your favourites are on their way.</p></div><img src={foodImagePath('1536304993881-ff6e9eefa2a6')} alt="A freshly prepared De•Bite meal ready to enjoy" loading="lazy" decoding="async" /></div>{!cart.length ? <EmptyMessage title="Your bag is waiting." copy="There is nothing here yet. Pick something delicious from the menu and come back." action={<Link href="/menu" data-testid="link-checkout-menu" className="btn-primary"><Utensils size={16} /> Browse the menu</Link>} /> : <div className="grid gap-8 lg:grid-cols-[1fr_390px]"><div className="space-y-6">  <div className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 sm:p-7"><div className="mb-5 flex items-center justify-between"><h2 className="display text-2xl">What’s in the bag</h2><span className="mono text-xs text-[hsl(var(--muted-foreground))]">{count} {count === 1 ? 'item' : 'items'}</span></div>{cart.map((line) => <div key={`${line.item.id}-${JSON.stringify(line.customizations)}`} className="flex gap-3 border-t border-[hsl(var(--border))] py-4"><div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[hsl(var(--muted))]">{line.item.image ? <img src={localFoodImage(line.item.image)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Soup size={22} className="text-[hsl(var(--secondary))]" />}</div><div className="min-w-0 flex-1"><div className="flex justify-between gap-3"><div><h3 className="font-bold">{line.item.name}</h3>{Object.keys(line.customizations).length > 0 && <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{Object.entries(line.customizations).map(([key, val]) => `${key}: ${val}`).join(' · ')}</p>}</div><span className="mono text-sm">{naira(line.unitPrice * line.quantity)}</span></div><div className="mt-3 flex items-center gap-2"><button type="button" data-testid={`button-decrease-${line.item.id}`} onClick={() => line.quantity === 1 ? removeFromCart(line.item.id, line.customizations) : setQuantity(line.item.id, line.quantity - 1, line.customizations)} className="flex h-7 w-7 items-center justify-center rounded-full border border-[hsl(var(--border))]"><Minus size={13} /></button><span className="mono w-5 text-center text-xs">{line.quantity}</span><button type="button" data-testid={`button-increase-${line.item.id}`} onClick={() => setQuantity(line.item.id, line.quantity + 1, line.customizations)} className="flex h-7 w-7 items-center justify-center rounded-full border border-[hsl(var(--border))]"><Plus size={13} /></button></div></div></div>)}</div>
         <div className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 sm:p-7"><h2 className="display mb-5 text-2xl">How should we bring it?</h2><div className="grid gap-3 sm:grid-cols-2">{(['delivery', 'pickup'] as const).map((type) => <button type="button" key={type} data-testid={`button-order-type-${type}`} onClick={() => setOrderType(type)} className={`rounded-xl border p-4 text-left transition-colors ${orderType === type ? 'border-[hsl(var(--secondary))] bg-[hsl(var(--secondary)/.1)]' : 'border-[hsl(var(--border))]'}`}><div className="mb-3 flex items-center gap-2 font-bold">{type === 'delivery' ? <Truck size={18} /> : <Store size={18} />}{type === 'delivery' ? 'Deliver to me' : 'I’ll pick it up'}</div><p className="text-xs leading-5 text-[hsl(var(--muted-foreground))]">{type === 'delivery' ? 'We deliver across selected areas in Lagos.' : 'Pick up at our Lekki Phase 1 kitchen.'}</p></button>)}</div><div className="mt-6 grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold">Your name<input data-testid="input-customer-name" value={form.name} onChange={(e) => update('name', e.target.value)} className="input-field mt-2" placeholder="e.g. Tola Adeyemi" /></label><label className="text-sm font-semibold">Phone number<input data-testid="input-customer-phone" value={form.phone} onChange={(e) => update('phone', e.target.value)} className="input-field mt-2" placeholder="0812 437 9140" type="tel" /></label></div>{orderType === 'delivery' && <label className="mt-4 block text-sm font-semibold">Delivery address<textarea data-testid="input-delivery-address" value={form.address} onChange={(e) => update('address', e.target.value)} className="input-field mt-2 min-h-24 resize-y" placeholder="House number, street, estate and landmark" /></label>}</div></div>
    <aside className="h-fit rounded-2xl bg-[hsl(var(--primary))] p-6 text-[hsl(var(--primary-foreground))] shadow-[var(--shadow-md)] lg:sticky lg:top-28"><h2 className="display text-3xl">Order summary</h2><div className="mt-6 space-y-3 border-b border-[hsl(var(--primary-foreground)/.16)] pb-5 text-sm"><div className="flex justify-between"><span className="text-[hsl(var(--primary-foreground)/.65)]">Subtotal</span><span>{naira(total)}</span></div><div className="flex justify-between"><span className="text-[hsl(var(--primary-foreground)/.65)]">Delivery</span><span>{deliveryFee ? naira(deliveryFee) : 'Free'}</span></div>{total > 0 && total < 15000 && orderType === 'delivery' && <p className="text-xs text-[hsl(var(--secondary))]">Add {naira(15000 - total)} more for free delivery.</p>}</div><div className="flex justify-between py-5 text-lg font-bold"><span>Total</span><span className="mono text-[hsl(var(--secondary))]">{naira(orderTotal)}</span></div><button type="button" data-testid="button-place-order" onClick={submit} disabled={createOrder.isPending || !form.name || form.phone.length < 7 || (orderType === 'delivery' && !form.address)} className="flex w-full items-center justify-center gap-2 rounded-full bg-[hsl(var(--secondary))] py-3.5 font-bold text-[hsl(var(--secondary-foreground))] disabled:cursor-not-allowed disabled:opacity-40">{createOrder.isPending ? 'Saving your order…' : <><MessageCircle size={17} /> Order via WhatsApp</>}</button>{createOrder.isError && <p data-testid="status-checkout-error" className="mt-3 text-center text-xs text-red-200">We couldn’t save that order. Please try again.</p>}<p className="mt-4 text-center text-xs leading-5 text-[hsl(var(--primary-foreground)/.54)]">You’ll confirm the order and payment with our team in WhatsApp.</p></aside></div>}</main></Shell>;
@@ -1133,7 +1150,7 @@ function TrackPage({
               </h1>
               <p className="mt-4 max-w-md text-sm leading-6 text-[hsl(var(--muted-foreground))]">Your order, updates and next steps — all together in one place.</p>
             </div>
-            <img src={foodImagePath('1600891964599-f61ba0e24092')} alt="A freshly prepared meal packed and ready for delivery" loading="lazy" decoding="async" />
+            <FoodImage src={foodImagePath('1600891964599-f61ba0e24092')} alt="A freshly prepared meal packed and ready for delivery" loading="lazy" decoding="async" />
           </div>
           <section className="order-lookup-panel mt-10 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-[var(--shadow-sm)] sm:p-7">
             <div className="mb-6 flex items-center justify-between gap-4">
@@ -1256,7 +1273,7 @@ function AboutPage() {
         />
         <section data-reveal className="container-shell grid gap-12 py-16 md:grid-cols-[.8fr_1.2fr] md:py-24">
           <div className="about-photo relative min-h-[360px] overflow-hidden rounded-[2rem] bg-[hsl(var(--primary))]">
-            <img src={foodImagePath('1603133872878-684f208fb84b')} alt="A platter of fried rice with vegetables and herbs" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-70" />
+            <FoodImage src={foodImagePath('1603133872878-684f208fb84b')} alt="A platter of fried rice with vegetables and herbs" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-70" />
             <div className="absolute inset-0 bg-gradient-to-t from-[hsl(var(--primary)/.85)] via-transparent to-[hsl(var(--primary)/.2)]" />
             <img src={logoPath} alt="" className="absolute bottom-5 right-5 h-24 w-24 rounded-full border border-[hsl(var(--primary-foreground)/.25)] bg-[hsl(var(--background)/.88)] p-3 object-contain shadow-xl" />
             <span className="absolute left-7 top-7 max-w-[150px] font-mono text-xs uppercase leading-5 tracking-widest text-[hsl(var(--secondary))]">Good food, with a little more intention.</span>
@@ -1354,7 +1371,7 @@ function FAQPage() {
             <h1 className="display text-5xl sm:text-7xl">Questions,<br /><span className="text-[hsl(var(--accent))]">answered.</span></h1>
             <p className="mt-4 max-w-md text-sm leading-6 text-[hsl(var(--muted-foreground))]">Quick, clear answers for getting the good stuff to your table.</p>
           </div>
-          <img src={foodImagePath('1490645935967-10de6ba17061')} alt="A fresh meal with colourful ingredients" loading="lazy" decoding="async" />
+          <FoodImage src={foodImagePath('1490645935967-10de6ba17061')} alt="A fresh meal with colourful ingredients" loading="lazy" decoding="async" />
         </section>
         <div data-reveal className="faq-list mx-auto mt-14 max-w-3xl">
           {faqs.map(([question, answer], index) => (
@@ -1382,7 +1399,7 @@ function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
             <h1 className="display text-5xl sm:text-7xl">{privacy ? 'Privacy,' : 'Terms,'}<br /><span className="text-[hsl(var(--accent))]">{privacy ? 'without the fog.' : 'kept human.'}</span></h1>
             <p className="mt-5 text-sm text-[hsl(var(--muted-foreground))]">Last updated: 12 June 2024</p>
           </div>
-          <img src={foodImagePath(privacy ? '1498837167922-ddd27525d352' : '1559847844-5315695dadae')} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+          <FoodImage src={foodImagePath(privacy ? '1498837167922-ddd27525d352' : '1559847844-5315695dadae')} alt="" aria-hidden="true" loading="lazy" decoding="async" />
         </section>
         <article className="legal-copy prose prose-stone max-w-3xl prose-headings:font-serif prose-headings:tracking-tight prose-p:leading-7 prose-a:text-[hsl(var(--accent))]">
           {privacy ? <>
@@ -1430,7 +1447,7 @@ const adminStatuses: AdminOrderStatus[] = ['received', 'preparing', 'out_for_del
 
 function AdminLoginScreen({ password, setPassword, onSubmit, pending, failed }: { password: string; setPassword: (value: string) => void; onSubmit: (event: React.FormEvent<HTMLFormElement>) => void; pending: boolean; failed: boolean }) {
   return <main className="admin-login-page flex min-h-[100dvh] items-center justify-center bg-[hsl(var(--primary))] px-4 py-10 text-[hsl(var(--primary-foreground))]">
-    <img src={foodImagePath('1565299624946-b28f40a0ae38')} alt="" aria-hidden="true" className="admin-login-image" />
+    <FoodImage src={foodImagePath('1565299624946-b28f40a0ae38')} alt="" aria-hidden="true" className="admin-login-image" />
     <div className="admin-login-shade" />
     <div className="w-full max-w-md rounded-[2rem] border border-[hsl(var(--primary-foreground)/.14)] bg-[hsl(var(--primary-foreground)/.08)] p-7 shadow-2xl sm:p-10">
       <Link href="/" data-testid="link-admin-login-home" className="flex items-center gap-3"><img src={logoPath} alt="De•Bite" className="h-12 w-12" /><span className="font-bold">De•Bite kitchen</span></Link>
@@ -1499,7 +1516,7 @@ function AdminPage() {
       </header>
       <section className="admin-dashboard-content py-8 sm:py-10">
         <div className="admin-hero">
-          <img src={foodImagePath('1559847844-5315695dadae')} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+          <FoodImage src={foodImagePath('1559847844-5315695dadae')} alt="" aria-hidden="true" loading="lazy" decoding="async" />
           <div className="admin-hero-shade" />
           <div className="admin-hero-copy">
             <div><p className="eyebrow !text-[hsl(var(--secondary))]">Kitchen operations</p><h1 className="display mt-2 text-5xl sm:text-6xl">Service, in sync.</h1><p className="mt-4 max-w-xl text-sm leading-6 text-[hsl(var(--primary-foreground)/.75)]">A calm, clear view of every order moving from our kitchen to a customer’s table.</p></div>
@@ -1583,6 +1600,10 @@ function AppRouter() {
   });
   const restoreStarted = useRef(false);
 
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [location]);
+
   useEffect(() => {
     if (restoreStarted.current) return;
     restoreStarted.current = true;
@@ -1648,6 +1669,6 @@ function AppRouter() {
 
   return <ErrorBoundary resetKey={location}><Switch><Route path="/" component={Home} /><Route path="/menu" component={MenuPage} /><Route path="/checkout" component={CheckoutPage} /><Route path="/track">{() => <TrackPage initialOrder={resume.order} initialReference={resume.reference} skipAutoLookup={resume.failed} />}</Route><Route path="/about" component={AboutPage} /><Route path="/contact" component={ContactPage} /><Route path="/faq" component={FAQPage} /><Route path="/privacy"><LegalPage kind="privacy" /></Route><Route path="/terms"><LegalPage kind="terms" /></Route><Route path="/admin" component={AdminPage} /><Route><NotFound /></Route></Switch></ErrorBoundary>;
 }
-function NotFound() { return <Shell><main className="container-shell py-16"><section className="not-found-panel"><img src={foodImagePath('1626082927389-6cd097cdc6ec')} alt="A plate of fresh food from the De•Bite kitchen" loading="lazy" decoding="async" /><div className="not-found-shade" /><div className="not-found-copy"><p className="eyebrow !text-[hsl(var(--secondary))]">Wrong turn</p><h1 className="display mt-3 text-5xl sm:text-6xl">That page is<br /><span className="text-[hsl(var(--secondary))]">not on the menu.</span></h1><Link href="/" data-testid="link-not-found-home" className="btn-primary mt-8">Back home <ArrowRight size={16} /></Link></div></section></main></Shell>; }
+function NotFound() { return <Shell><main className="container-shell py-16"><section className="not-found-panel"><FoodImage src={foodImagePath('1626082927389-6cd097cdc6ec')} alt="A plate of fresh food from the De•Bite kitchen" loading="lazy" decoding="async" /><div className="not-found-shade" /><div className="not-found-copy"><p className="eyebrow !text-[hsl(var(--secondary))]">Wrong turn</p><h1 className="display mt-3 text-5xl sm:text-6xl">That page is<br /><span className="text-[hsl(var(--secondary))]">not on the menu.</span></h1><Link href="/" data-testid="link-not-found-home" className="btn-primary mt-8">Back home <ArrowRight size={16} /></Link></div></section></main></Shell>; }
 function App() { const [cart, setCart] = useState<CartLine[]>([]); useEffect(() => { const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]'); if (favicon) favicon.href = logoPath; }, []); const value = useMemo<CartContextValue>(() => { const addToCart = (item: MenuItem, customizations: Record<string, string> = {}, unitPrice = item.price) => setCart((lines) => { const found = lines.find((line) => line.item.id === item.id && sameCustomizations(line.customizations, customizations)); return found ? lines.map((line) => line === found ? { ...line, quantity: line.quantity + 1 } : line) : [...lines, { item, quantity: 1, customizations, unitPrice }]; }); const setQuantity = (itemId: string, quantity: number, customizations: Record<string, string> = {}) => setCart((lines) => lines.map((line) => line.item.id === itemId && sameCustomizations(line.customizations, customizations) ? { ...line, quantity: Math.max(1, quantity) } : line)); const removeFromCart = (itemId: string, customizations: Record<string, string> = {}) => setCart((lines) => lines.filter((line) => !(line.item.id === itemId && sameCustomizations(line.customizations, customizations)))); return { cart, addToCart, setQuantity, removeFromCart, clearCart: () => setCart([]), total: cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0), count: cart.reduce((sum, line) => sum + line.quantity, 0) }; }, [cart]); return <QueryClientProvider client={queryClient}><TooltipProvider><CartContext.Provider value={value}><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><AppRouter /></WouterRouter></CartContext.Provider></TooltipProvider><Toaster /></QueryClientProvider>; }
 export default App;
