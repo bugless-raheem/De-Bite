@@ -1,29 +1,29 @@
-type SupabaseRequestOptions = RequestInit & {
+type SupabaseServiceRequestOptions = RequestInit & {
   prefer?: string;
 };
 
 function getSupabaseConfig() {
   const url = process.env.SUPABASE_URL?.replace(/\/+$/, "");
-  const anonKey = process.env.SUPABASE_ANON_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!url || !anonKey) {
-    throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY are required.");
+  if (!url || !serviceRoleKey) {
+    throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.");
   }
 
-  return { url, anonKey };
+  return { url, serviceRoleKey };
 }
 
-export async function supabaseRequest<T>(
+export async function supabaseServiceRequest<T>(
   path: string,
-  options: SupabaseRequestOptions = {},
+  options: SupabaseServiceRequestOptions = {},
 ): Promise<T> {
-  const { url, anonKey } = getSupabaseConfig();
+  const { url, serviceRoleKey } = getSupabaseConfig();
   const { prefer, headers: requestHeaders, ...requestInit } = options;
   const response = await fetch(`${url}/rest/v1/${path}`, {
     ...requestInit,
     headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
       Accept: "application/json",
       ...(requestInit.body ? { "Content-Type": "application/json" } : {}),
       ...(prefer ? { Prefer: prefer } : {}),

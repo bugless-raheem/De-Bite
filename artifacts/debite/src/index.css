@@ -1394,6 +1394,33 @@ main { animation: page-enter .55s cubic-bezier(.22,1,.36,1) both; }
 .admin-login-shade { z-index:1; background:linear-gradient(120deg,hsl(var(--primary) / .94),hsl(var(--primary) / .72)); }
 .admin-login-page > div { position:relative; z-index:2; backdrop-filter:blur(18px); }
 .admin-dashboard { background:radial-gradient(ellipse at 82% 4%,hsl(var(--secondary) / .08),transparent 30rem),hsl(var(--primary)); }
+.admin-section-tabs {
+  display:flex;
+  gap:.35rem;
+  margin-bottom:1.25rem;
+  padding:.35rem;
+  width:max-content;
+  max-width:100%;
+  overflow-x:auto;
+  border:1px solid hsl(var(--primary-foreground) / .12);
+  border-radius:999px;
+  background:hsl(var(--primary-foreground) / .05);
+}
+.admin-section-tabs button {
+  border:0;
+  border-radius:999px;
+  padding:.7rem 1rem;
+  white-space:nowrap;
+  color:hsl(var(--primary-foreground) / .58);
+  background:transparent;
+  font-size:.78rem;
+  font-weight:800;
+  cursor:pointer;
+}
+.admin-section-tabs button.active {
+  color:hsl(var(--primary));
+  background:hsl(var(--secondary));
+}
 .admin-live-pill {
   display:inline-flex;
   align-items:center;

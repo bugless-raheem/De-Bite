@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { db, ordersTable } from "@workspace/db";
+import { db, menuItemsTable, ordersTable } from "@workspace/db";
 import {
   CancelOrderBody,
   CancelOrderResponse,
@@ -16,7 +16,8 @@ import {
   UpdateOrderStatusParams,
   UpdateOrderStatusResponse,
 } from "@workspace/api-zod";
-import { supabaseRequest } from "../lib/supabase";
+import { supabaseServiceRequest } from "../lib/supabase";
+import { requireAdmin } from "../lib/admin-auth";
 
 const router: IRouter = Router();
 
@@ -69,9 +70,9 @@ function normalizeTrackStatus(status: string) {
 
 const CANCELLABLE_STATUSES = new Set(["received", "confirmed"]);
 
-async function findSupabaseOrderForCancel(orderId: string) {
-  const [order] = await supabaseRequest<SupabaseTrackOrderRow[]>(
-    `orders?select=id,customer_name,phone,order_type,total,status,created_at&id=eq.${encodeURIComponent(orderId)}`,
+async function findSupabaseOrderForCancel(orderId: string, phone: string) {
+  const [order] = await supabaseServiceRequest<SupabaseTrackOrderRow[]>(
+    `orders?select=id,customer_name,phone,order_type,total,status,created_at&id=eq.${encodeURIComponent(orderId)}&phone=eq.${encodeURIComponent(phone)}`,
   );
   return order ?? null;
 }
@@ -79,17 +80,15 @@ async function findSupabaseOrderForCancel(orderId: string) {
 async function findSupabaseOrder(orderId: string, phone: string) {
   const encodedOrderId = encodeURIComponent(orderId);
   const encodedPhone = encodeURIComponent(phone);
-  const [orders, items] = await Promise.all([
-    supabaseRequest<SupabaseTrackOrderRow[]>(
-      `orders?select=id,customer_name,phone,order_type,total,status,created_at&id=eq.${encodedOrderId}&phone=eq.${encodedPhone}`,
-    ),
-    supabaseRequest<SupabaseTrackOrderItemRow[]>(
-      `order_items?select=item_name,quantity,customizations&order_id=eq.${encodedOrderId}`,
-    ),
-  ]);
+  const orders = await supabaseServiceRequest<SupabaseTrackOrderRow[]>(
+    `orders?select=id,customer_name,phone,order_type,total,status,created_at&id=eq.${encodedOrderId}&phone=eq.${encodedPhone}`,
+  );
   const [order] = orders;
   if (!order) return null;
 
+  const items = await supabaseServiceRequest<SupabaseTrackOrderItemRow[]>(
+    `order_items?select=item_name,quantity,customizations&order_id=eq.${encodedOrderId}`,
+  );
   const total = Number(order.total);
   return {
     id: String(order.id),
@@ -113,7 +112,8 @@ async function findSupabaseOrder(orderId: string, phone: string) {
   };
 }
 
-router.get("/orders", async (_req, res): Promise<void> => {
+router.get("/orders", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
   const orders = await db
     .select()
     .from(ordersTable)
@@ -128,14 +128,76 @@ router.post("/orders", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  const itemIds = Array.from(new Set(parsed.data.lines.map((line) => line.itemId)));
+  const menuItems = await db
+    .select()
+    .from(menuItemsTable)
+    .where(inArray(menuItemsTable.id, itemIds));
+  const menuById = new Map(menuItems.map((item) => [item.id, item]));
+
+  let serverLines: Array<{
+    itemId: string;
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    customizations: Record<string, string>;
+  }>;
+  try {
+    serverLines = parsed.data.lines.map((line) => {
+      const menuItem = menuById.get(line.itemId);
+    if (!menuItem) {
+      throw Object.assign(new Error(`Menu item is no longer available: ${line.itemId}`), { status: 409 });
+    }
+    if (!menuItem.available) {
+      throw Object.assign(new Error(`Menu item is currently unavailable: ${menuItem.name}`), { status: 409 });
+    }
+
+    let unitPrice = Number(menuItem.price);
+    for (const option of menuItem.options) {
+      const selected = line.customizations[option.label];
+      if (selected !== undefined) {
+        if (!option.values.includes(selected)) {
+          throw Object.assign(new Error(`Invalid option for ${menuItem.name}: ${option.label}`), { status: 400 });
+        }
+        unitPrice += Number(option.prices[selected] ?? 0);
+      }
+    }
+
+      return {
+        itemId: menuItem.id,
+        name: menuItem.name,
+        quantity: line.quantity,
+        unitPrice,
+        customizations: line.customizations,
+      };
+    });
+  } catch (error) {
+    const status = typeof error === "object" && error !== null && "status" in error
+      ? Number(error.status)
+      : 400;
+    res.status(status === 409 ? 409 : 400).json({
+      error: error instanceof Error ? error.message : "Invalid menu item",
+    });
+    return;
+  }
+
+  const subtotal = serverLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+  const deliveryFee = parsed.data.orderType === "pickup" || subtotal >= 15000 ? 0 : 1000;
+  const total = subtotal + deliveryFee;
 
   const id = `DB-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
   const [order] = await db
     .insert(ordersTable)
     .values({
       id,
-      ...parsed.data,
+      customerName: parsed.data.customerName,
+      phone: parsed.data.phone,
+      orderType: parsed.data.orderType,
       address: parsed.data.address ?? null,
+      lines: serverLines,
+      subtotal,
+      deliveryFee,
+      total,
       paymentConfirmed: false,
       status: "received",
     })
@@ -207,8 +269,8 @@ router.post("/orders/cancel", async (req, res): Promise<void> => {
   }
 
   // Order is not in the local database; try Supabase (same source tracking falls back to).
-  const supabaseOrder = await findSupabaseOrderForCancel(orderId);
-  if (!supabaseOrder || supabaseOrder.phone !== phone) {
+  const supabaseOrder = await findSupabaseOrderForCancel(orderId, phone);
+  if (!supabaseOrder) {
     res.status(404).json({ error: "We could not find an order with those details" });
     return;
   }
@@ -217,7 +279,7 @@ router.post("/orders/cancel", async (req, res): Promise<void> => {
     return;
   }
 
-  const updatedRows = await supabaseRequest<SupabaseTrackOrderRow[]>(
+  const updatedRows = await supabaseServiceRequest<SupabaseTrackOrderRow[]>(
     `orders?id=eq.${encodeURIComponent(orderId)}&phone=eq.${encodeURIComponent(phone)}&status=in.(received,confirmed)`,
     {
       method: "PATCH",
@@ -251,6 +313,7 @@ router.post("/orders/cancel", async (req, res): Promise<void> => {
 });
 
 router.patch("/orders/:id/payment", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
   const params = UpdateOrderPaymentParams.safeParse(req.params);
   const body = UpdateOrderPaymentBody.safeParse(req.body);
   if (!params.success || !body.success) {
@@ -267,7 +330,37 @@ router.patch("/orders/:id/payment", async (req, res): Promise<void> => {
     .where(eq(ordersTable.id, params.data.id))
     .returning();
   if (!updated) {
-    res.status(404).json({ error: "Order not found" });
+    const supabaseUpdated = await supabaseServiceRequest<SupabaseTrackOrderRow[]>(
+      `orders?id=eq.${encodeURIComponent(params.data.id)}`,
+      {
+        method: "PATCH",
+        prefer: "return=representation",
+        body: JSON.stringify({
+          payment_confirmed: body.data.paymentConfirmed,
+          status: body.data.paymentConfirmed ? "confirmed" : "received",
+        }),
+      },
+    );
+    if (!supabaseUpdated.length) {
+      res.status(404).json({ error: "Order not found" });
+      return;
+    }
+    const [order] = supabaseUpdated;
+    req.log.info({ orderId: String(order.id), paymentConfirmed: body.data.paymentConfirmed }, "Supabase order payment updated");
+    res.json(UpdateOrderPaymentResponse.parse({
+      id: String(order.id),
+      createdAt: order.created_at ?? new Date().toISOString(),
+      customerName: order.customer_name,
+      phone: order.phone,
+      orderType: order.order_type === "pickup" ? "pickup" : "delivery",
+      address: null,
+      lines: [],
+      subtotal: Number(order.total),
+      deliveryFee: 0,
+      total: Number(order.total),
+      paymentConfirmed: body.data.paymentConfirmed,
+      status: body.data.paymentConfirmed ? "confirmed" : "received",
+    }));
     return;
   }
 
@@ -276,6 +369,7 @@ router.patch("/orders/:id/payment", async (req, res): Promise<void> => {
 });
 
 router.patch("/orders/:id/status", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
   const params = UpdateOrderStatusParams.safeParse(req.params);
   const body = UpdateOrderStatusBody.safeParse(req.body);
   if (!params.success || !body.success) {
@@ -289,7 +383,34 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
     .where(eq(ordersTable.id, params.data.id))
     .returning();
   if (!updated) {
-    res.status(404).json({ error: "Order not found" });
+    const supabaseUpdated = await supabaseServiceRequest<SupabaseTrackOrderRow[]>(
+      `orders?id=eq.${encodeURIComponent(params.data.id)}`,
+      {
+        method: "PATCH",
+        prefer: "return=representation",
+        body: JSON.stringify({ status: body.data.status }),
+      },
+    );
+    if (!supabaseUpdated.length) {
+      res.status(404).json({ error: "Order not found" });
+      return;
+    }
+    const [order] = supabaseUpdated;
+    req.log.info({ orderId: String(order.id), status: order.status }, "Supabase order status updated");
+    res.json(UpdateOrderStatusResponse.parse({
+      id: String(order.id),
+      createdAt: order.created_at ?? new Date().toISOString(),
+      customerName: order.customer_name,
+      phone: order.phone,
+      orderType: order.order_type === "pickup" ? "pickup" : "delivery",
+      address: null,
+      lines: [],
+      subtotal: Number(order.total),
+      deliveryFee: 0,
+      total: Number(order.total),
+      paymentConfirmed: false,
+      status: normalizeTrackStatus(order.status),
+    }));
     return;
   }
 

@@ -26,6 +26,18 @@ pool.on("error", (error) => {
 });
 
 async function startServer() {
+  if (process.env.NODE_ENV === "production") {
+    if (!process.env.SESSION_SECRET?.trim()) {
+      logger.error("SESSION_SECRET is required in production");
+      process.exitCode = 1;
+      return;
+    }
+    if (!process.env.ADMIN_PASSWORD?.trim()) {
+      logger.error("ADMIN_PASSWORD is required in production");
+      process.exitCode = 1;
+      return;
+    }
+  }
   try {
     await pool.query("SELECT 1");
   } catch (error) {

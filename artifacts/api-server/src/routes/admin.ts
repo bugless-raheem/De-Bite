@@ -1,5 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { Router, type IRouter, type Request, type Response } from "express";
+import { Router, type IRouter } from "express";
 import {
   AdminLoginBody,
   AdminLoginResponse,
@@ -9,12 +8,11 @@ import {
   UpdateAdminOrderStatusBody,
 } from "@workspace/api-zod";
 import { desc, eq } from "drizzle-orm";
-import { db, ordersTable } from "@workspace/db";
-import { supabaseRequest } from "../lib/supabase";
+import { db, menuItemsTable, ordersTable } from "@workspace/db";
+import { supabaseServiceRequest } from "../lib/supabase";
+import { ADMIN_COOKIE, SESSION_TTL_SECONDS, createSessionToken, hasAdminSession, requireAdmin, sameSecret } from "../lib/admin-auth";
 
 const router: IRouter = Router();
-const ADMIN_COOKIE = "debite_admin_session";
-const SESSION_TTL_SECONDS = 60 * 60 * 8;
 const adminStatuses = ["received", "preparing", "out_for_delivery", "delivered", "cancelled"] as const;
 
 type AdminStatus = (typeof adminStatuses)[number];
@@ -34,61 +32,6 @@ type SupabaseOrderItemRow = {
   customizations: unknown;
 };
 
-function getSecret(name: string) {
-  const value = process.env[name];
-  if (!value) {
-    if (name === "SESSION_SECRET") return "fallback_secret_key_123";
-    throw new Error(`${name} is required.`);
-  }
-  return value;
-}
-
-function sessionSignature(expiresAt: number) {
-  return createHmac("sha256", getSecret("SESSION_SECRET"))
-    .update(`admin:${expiresAt}`)
-    .digest("hex");
-}
-
-function createSessionToken() {
-  const expiresAt = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-  return `${expiresAt}.${sessionSignature(expiresAt)}`;
-}
-
-function parseCookies(request: Request) {
-  return Object.fromEntries(
-    (request.headers.cookie ?? "")
-      .split(";")
-      .map((part) => part.trim().split("="))
-      .filter(([name, value]) => name && value)
-      .map(([name, ...value]) => [name, decodeURIComponent(value.join("="))]),
-  );
-}
-
-function hasAdminSession(request: Request) {
-  const token = parseCookies(request)[ADMIN_COOKIE];
-  const [rawExpiry, signature] = token?.split(".") ?? [];
-  const expiresAt = Number(rawExpiry);
-  if (!signature || !Number.isSafeInteger(expiresAt) || expiresAt <= Math.floor(Date.now() / 1000)) {
-    return false;
-  }
-
-  const expected = sessionSignature(expiresAt);
-  const actualBuffer = Buffer.from(signature);
-  const expectedBuffer = Buffer.from(expected);
-  return actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer);
-}
-
-function requireAdmin(request: Request, response: Response) {
-  if (hasAdminSession(request)) return true;
-  response.status(401).json({ error: "Admin authentication required" });
-  return false;
-}
-
-function sameSecret(actual: string, expected: string) {
-  const actualHash = createHash("sha256").update(actual).digest();
-  const expectedHash = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(actualHash, expectedHash);
-}
 
 function normalizeStatus(status: string): AdminStatus | null {
   return adminStatuses.includes(status as AdminStatus) ? (status as AdminStatus) : null;
@@ -141,10 +84,10 @@ async function readLocalAdminOrders() {
 
 async function readAdminOrders() {
   const [orders, items, localOrders] = await Promise.all([
-    supabaseRequest<SupabaseOrderRow[]>(
+    supabaseServiceRequest<SupabaseOrderRow[]>(
       "orders?select=id,customer_name,phone,order_type,total,status,created_at&order=created_at.desc",
     ),
-    supabaseRequest<SupabaseOrderItemRow[]>(
+    supabaseServiceRequest<SupabaseOrderItemRow[]>(
       "order_items?select=order_id,item_name,quantity,customizations",
     ),
     readLocalAdminOrders(),
@@ -181,15 +124,20 @@ async function readAdminOrders() {
 }
 
 router.post("/admin/login", async (req, res): Promise<void> => {
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim();
+  if (!adminPassword) {
+    res.status(503).json({ error: "Admin authentication is not configured" });
+    return;
+  }
   const parsed = AdminLoginBody.safeParse(req.body);
-  if (!parsed.success || parsed.data.password !== "debite_raheem") {
+  if (!parsed.success || !sameSecret(parsed.data.password, adminPassword)) {
     res.status(401).json({ error: "Incorrect password" });
     return;
   }
 
   res.setHeader(
     "Set-Cookie",
-    `${ADMIN_COOKIE}=${encodeURIComponent(createSessionToken())}; Max-Age=${SESSION_TTL_SECONDS}; Path=/api/admin; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+    `${ADMIN_COOKIE}=${encodeURIComponent(createSessionToken())}; Max-Age=${SESSION_TTL_SECONDS}; Path=/api; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
   );
   res.json(AdminLoginResponse.parse({ authenticated: true }));
 });
@@ -214,7 +162,7 @@ router.patch("/admin/orders/:orderId/status", async (req, res): Promise<void> =>
     return;
   }
 
-  const updated = await supabaseRequest<SupabaseOrderRow[]>(
+  const updated = await supabaseServiceRequest<SupabaseOrderRow[]>(
     `orders?id=eq.${encodeURIComponent(orderId)}`,
     {
       method: "PATCH",
@@ -242,6 +190,151 @@ router.patch("/admin/orders/:orderId/status", async (req, res): Promise<void> =>
   }
 
   res.json(ListAdminOrdersResponseItem.parse(order));
+});
+
+type AnalyticsOrder = {
+  id: string | number;
+  total: number | string;
+  status: string;
+  created_at?: string | null;
+  payment_confirmed?: boolean | null;
+  paymentConfirmed?: boolean | null;
+};
+
+type AnalyticsItem = {
+  order_id?: string | number;
+  item_name?: string;
+  name?: string;
+  quantity?: number | string;
+  unit_price?: number | string;
+  price?: number | string;
+  image?: string | null;
+};
+
+function dateStartForPeriod(period: string, now = new Date()) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  if (period === "7d") start.setDate(start.getDate() - 6);
+  else if (period === "30d") start.setDate(start.getDate() - 29);
+  else if (period === "month") start.setDate(1);
+  else if (period === "today") {}
+  else return null;
+  return start;
+}
+
+function isPaidSupabaseOrder(order: AnalyticsOrder) {
+  if (typeof order.payment_confirmed === "boolean") return order.payment_confirmed;
+  if (typeof order.paymentConfirmed === "boolean") return order.paymentConfirmed;
+  return false;
+}
+
+router.get("/admin/analytics", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const period = String(req.query.period ?? "all");
+  const start = dateStartForPeriod(period);
+
+  const [localOrders, supabaseOrders, supabaseItems, menuItems] = await Promise.all([
+    db.select().from(ordersTable).orderBy(desc(ordersTable.createdAt)),
+    supabaseServiceRequest<AnalyticsOrder[]>("orders?select=*"),
+    supabaseServiceRequest<AnalyticsItem[]>("order_items?select=*"),
+    db.select().from(menuItemsTable),
+  ]);
+
+  const allOrders: Array<{ id: string; total: number; status: string; createdAt: Date; paid: boolean }> = [
+    ...localOrders.map((order) => ({
+      id: order.id,
+      total: Number(order.total),
+      status: order.status,
+      createdAt: order.createdAt,
+      paid: order.paymentConfirmed,
+    })),
+    ...supabaseOrders.map((order) => ({
+      id: String(order.id),
+      total: Number(order.total),
+      status: order.status,
+      createdAt: new Date(order.created_at ?? 0),
+      paid: isPaidSupabaseOrder(order),
+    })),
+  ];
+
+  const filtered = allOrders.filter((order) => !start || (order.createdAt >= start && !Number.isNaN(order.createdAt.getTime())));
+  const cancelled = filtered.filter((order) => order.status === "cancelled").length;
+  const completed = filtered.filter((order) => ["completed", "delivered"].includes(order.status)).length;
+  const pending = filtered.filter((order) => ["received", "confirmed", "pending"].includes(order.status)).length;
+  const processing = filtered.filter((order) => ["preparing", "ready", "out_for_delivery"].includes(order.status)).length;
+  const paid = filtered.filter((order) => order.paid && order.status !== "cancelled");
+  const unpaid = filtered.filter((order) => !order.paid && order.status !== "cancelled").length;
+  const revenue = paid.reduce((sum, order) => sum + order.total, 0);
+
+  const trend = new Map<string, { revenue: number; orders: number }>();
+  for (const order of paid) {
+    const key = order.createdAt.toISOString().slice(0, 10);
+    const entry = trend.get(key) ?? { revenue: 0, orders: 0 };
+    entry.revenue += order.total;
+    entry.orders += 1;
+    trend.set(key, entry);
+  }
+  const trends = Array.from(trend.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, values]) => ({ date, ...values }));
+
+  const menuPrice = new Map(menuItems.map((item) => [item.name.toLowerCase(), Number(item.price)]));
+  const menuImage = new Map(menuItems.map((item) => [item.name.toLowerCase(), item.image]));
+  const best = new Map<string, { name: string; quantity: number; revenue: number }>();
+
+  for (const order of localOrders) {
+    if (!order.paymentConfirmed || order.status === "cancelled") continue;
+    if (start && (order.createdAt < start || Number.isNaN(order.createdAt.getTime()))) continue;
+    for (const line of order.lines) {
+      const name = line.name;
+      const quantity = Number(line.quantity);
+      const entry = best.get(name) ?? { name, quantity: 0, revenue: 0 };
+      entry.quantity += quantity;
+      entry.revenue += Number(line.unitPrice) * quantity;
+      best.set(name, entry);
+    }
+  }
+
+  const paidSupabaseIds = new Set(
+    supabaseOrders.filter((order) => isPaidSupabaseOrder(order) && order.status !== "cancelled").map((order) => String(order.id)),
+  );
+  for (const item of supabaseItems) {
+    const orderId = item.order_id == null ? "" : String(item.order_id);
+    if (!paidSupabaseIds.has(orderId)) continue;
+    const name = item.item_name ?? item.name;
+    if (!name) continue;
+    const quantity = Number(item.quantity ?? 0);
+    if (!Number.isFinite(quantity) || quantity <= 0) continue;
+    const explicitPrice = item.unit_price ?? item.price;
+    const revenuePerItem = explicitPrice == null ? (menuPrice.get(name.toLowerCase()) ?? 0) : Number(explicitPrice);
+    const entry = best.get(name) ?? { name, quantity: 0, revenue: 0 };
+    entry.quantity += quantity;
+    entry.revenue += revenuePerItem * quantity;
+    best.set(name, entry);
+  }
+
+  const bestSelling = Array.from(best.values())
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 10)
+    .map((item) => ({
+      ...item,
+      image: menuImage.get(item.name.toLowerCase()) ?? null,
+    }));
+
+  res.json({
+    period,
+    revenue,
+    totalOrders: filtered.length,
+    averageOrderValue: paid.length ? revenue / paid.length : 0,
+    completedOrders: completed,
+    pendingOrders: pending,
+    unpaidOrders: unpaid,
+    paidOrders: paid.length,
+    processingOrders: processing,
+    cancelledOrders: cancelled,
+    trends,
+    bestSelling,
+  });
 });
 
 export default router;

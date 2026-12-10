@@ -7,6 +7,8 @@ import {
   UpdateMenuAvailabilityParams,
   UpdateMenuAvailabilityResponse,
 } from "@workspace/api-zod";
+import { z } from "zod";
+import { requireAdmin } from "../lib/admin-auth";
 
 const router: IRouter = Router();
 
@@ -783,6 +785,7 @@ router.get("/menu", async (req, res): Promise<void> => {
 });
 
 router.patch("/menu/:id/availability", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
   const params = UpdateMenuAvailabilityParams.safeParse(req.params);
   const body = UpdateMenuAvailabilityBody.safeParse(req.body);
   if (!params.success || !body.success) {
@@ -818,6 +821,154 @@ router.patch("/menu/:id/availability", async (req, res): Promise<void> => {
     "Menu availability updated",
   );
   res.json(UpdateMenuAvailabilityResponse.parse(updated));
+});
+
+const MenuInput = z.object({
+  name: z.string().trim().min(2).max(120),
+  description: z.string().trim().min(3).max(1000),
+  price: z.number().finite().positive(),
+  category: z.string().trim().min(2).max(80),
+  image: z.string().url().or(z.literal("")),
+  available: z.boolean().default(true),
+  featured: z.boolean().default(false),
+  options: z.array(z.object({
+    label: z.string().trim().min(1).max(80),
+    values: z.array(z.string().trim().min(1).max(80)).min(1),
+    prices: z.record(z.string(), z.number()),
+  })).default([]),
+});
+
+function invalidateMenuCache() {
+  menuCacheVersion += 1;
+  menuLoadPromise = undefined;
+  cachedMenuItems = undefined;
+  menuCacheExpiresAt = 0;
+}
+
+function makeMenuId(name: string) {
+  const slug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70);
+  return `${slug || "menu-item"}-${Date.now().toString(36)}`;
+}
+
+router.post("/admin/menu", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = MenuInput.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid menu item", details: parsed.error.issues });
+    return;
+  }
+  const [created] = await db.insert(menuItemsTable).values({
+    id: makeMenuId(parsed.data.name),
+    ...parsed.data,
+  }).returning();
+  invalidateMenuCache();
+  req.log.info({ menuItemId: created.id }, "Menu item created");
+  res.status(201).json(ListMenuResponse.element.parse(created));
+});
+
+router.patch("/admin/menu/:id", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = MenuInput.partial().safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid menu item", details: parsed.error.issues });
+    return;
+  }
+  const id = String(req.params.id);
+  const [updated] = await db.update(menuItemsTable).set(parsed.data).where(eq(menuItemsTable.id, id)).returning();
+  if (!updated) {
+    res.status(404).json({ error: "Menu item not found" });
+    return;
+  }
+  invalidateMenuCache();
+  req.log.info({ menuItemId: id }, "Menu item updated");
+  res.json(ListMenuResponse.element.parse(updated));
+});
+
+router.delete("/admin/menu/:id", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const id = String(req.params.id);
+  const [deactivated] = await db
+    .update(menuItemsTable)
+    .set({ available: false })
+    .where(eq(menuItemsTable.id, id))
+    .returning();
+  if (!deactivated) {
+    res.status(404).json({ error: "Menu item not found" });
+    return;
+  }
+  invalidateMenuCache();
+  req.log.info({ menuItemId: id }, "Menu item deactivated for removal");
+  res.status(204).send();
+});
+
+router.post("/admin/menu/images/upload", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = z.object({
+    fileName: z.string().trim().min(1).max(180),
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
+    dataBase64: z.string().min(1).max(7_000_000),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid image file" });
+    return;
+  }
+  if (!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(parsed.data.dataBase64)) {
+    res.status(400).json({ error: "Invalid Base64 image data" });
+    return;
+  }
+  const imageData = Buffer.from(parsed.data.dataBase64, "base64");
+  if (imageData.length === 0 || imageData.length > 5 * 1024 * 1024) {
+    res.status(400).json({ error: "Image must be greater than 0 bytes and no larger than 5 MB" });
+    return;
+  }
+  const png = imageData.length >= 8 &&
+    imageData.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+  const jpeg = imageData.length >= 3 &&
+    imageData[0] === 0xff && imageData[1] === 0xd8 && imageData[2] === 0xff;
+  const gif = imageData.length >= 6 &&
+    (imageData.subarray(0, 6).toString("ascii") === "GIF87a" ||
+      imageData.subarray(0, 6).toString("ascii") === "GIF89a");
+  const webp = imageData.length >= 12 &&
+    imageData.subarray(0, 4).toString("ascii") === "RIFF" &&
+    imageData.subarray(8, 12).toString("ascii") === "WEBP";
+  const detectedType =
+    png ? "image/png" :
+    jpeg ? "image/jpeg" :
+    gif ? "image/gif" :
+    webp ? "image/webp" : null;
+  if (!detectedType || detectedType !== parsed.data.contentType) {
+    res.status(400).json({ error: "Image content does not match its declared format" });
+    return;
+  }
+
+  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const bucket = process.env.SUPABASE_MENU_BUCKET ?? "menu-items";
+  if (!supabaseUrl || !serviceRoleKey) {
+    res.status(503).json({ error: "Supabase Storage is not configured", configured: false });
+    return;
+  }
+
+  const extension = parsed.data.contentType.split("/")[1] === "jpeg" ? "jpg" : parsed.data.contentType.split("/")[1];
+  const safeName = parsed.data.fileName.replace(/[^a-z0-9._-]/gi, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+  const path = `${Date.now()}-${safeName || "menu-image"}.${extension}`;
+  const upload = await fetch(`${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeURIComponent(path)}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${serviceRoleKey}`,
+      apikey: serviceRoleKey,
+      "Content-Type": parsed.data.contentType,
+      "x-upsert": "false",
+    },
+    body: imageData,
+  });
+  if (!upload.ok) {
+    const message = (await upload.text()).slice(0, 300);
+    res.status(502).json({ error: "Image upload failed", details: message });
+    return;
+  }
+
+  res.status(201).json({ imageUrl: `${supabaseUrl}/storage/v1/object/public/${encodeURIComponent(bucket)}/${encodeURIComponent(path)}` });
 });
 
 export default router;

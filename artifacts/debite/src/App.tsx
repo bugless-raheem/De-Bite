@@ -22,6 +22,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import logoPath from '@assets/debite-logo.png';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
+import { AdminMenuManagement, RevenueAnalytics } from '@/pages/admin-extensions';
 
 type CartLine = { item: MenuItem; quantity: number; customizations: Record<string, string>; unitPrice: number };
 type CartContextValue = {
@@ -1567,6 +1568,7 @@ function AdminPage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AdminOrderStatus>('all');
+  const [activeAdminTab, setActiveAdminTab] = useState<'orders' | 'menu' | 'analytics'>('orders');
 
   const submitLogin = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1623,8 +1625,13 @@ function AdminPage() {
           <div className="admin-metric"><span className="admin-metric-icon"><Truck size={18} /></span><div><p>{deliveryCount}</p><span>On the road</span></div></div>
           <div className="admin-metric"><span className="admin-metric-icon"><BadgeCheck size={18} /></span><div><p>{deliveredCount}</p><span>Delivered</span></div></div>
         </div>
+        <nav className="admin-section-tabs" aria-label="Admin sections">
+          <button type="button" className={activeAdminTab === 'orders' ? 'active' : ''} onClick={() => setActiveAdminTab('orders')}>Orders</button>
+          <button type="button" className={activeAdminTab === 'menu' ? 'active' : ''} onClick={() => setActiveAdminTab('menu')}>Menu management</button>
+          <button type="button" className={activeAdminTab === 'analytics' ? 'active' : ''} onClick={() => setActiveAdminTab('analytics')}>Revenue analytics</button>
+        </nav>
 
-        <section className="admin-orders-section">
+        {activeAdminTab === 'orders' && <section className="admin-orders-section">
           <div className="admin-orders-heading">
             <div><p className="eyebrow !text-[hsl(var(--secondary))]">The live queue</p><h2 className="display mt-2 text-3xl sm:text-4xl">Incoming orders <span className="admin-order-count">{allOrders.length}</span></h2></div>
             <div className="admin-order-tools">
@@ -1642,7 +1649,9 @@ function AdminPage() {
               !allOrders.length ? <div className="admin-empty-state"><ShoppingBag className="mx-auto mb-3 text-[hsl(var(--secondary))]" /><p className="display text-2xl">No orders in the queue.</p><p className="mt-2 text-sm text-[hsl(var(--primary-foreground)/.55)]">New orders will appear here as soon as they land.</p></div> :
                 !visibleOrders.length ? <div className="admin-empty-state"><Search className="mx-auto mb-3 text-[hsl(var(--secondary))]" /><p className="display text-2xl">No orders match that search.</p><p className="mt-2 text-sm text-[hsl(var(--primary-foreground)/.55)]">Try another name, phone number or status.</p><button type="button" onClick={() => { setSearch(''); setStatusFilter('all'); }} className="btn-ink mt-5">Clear filters</button></div> :
                   <div className="admin-order-list">{visibleOrders.map((order) => <AdminSupabaseOrder key={order.orderId} order={order} expanded={expanded.has(order.orderId)} updating={status.isPending && status.variables?.orderId === order.orderId} onToggle={() => toggleExpanded(order.orderId)} onStatusChange={(next) => updateStatus(order.orderId, next)} />)}</div>}
-        </section>
+        </section>}
+        {activeAdminTab === 'menu' && <AdminMenuManagement />}
+        {activeAdminTab === 'analytics' && <RevenueAnalytics />}
       </section>
     </div>
   </main>;
