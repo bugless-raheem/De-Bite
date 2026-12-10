@@ -1535,9 +1535,10 @@ const adminStatusLabels: Record<AdminOrderStatus, string> = {
   preparing: 'Preparing',
   out_for_delivery: 'Out for delivery',
   delivered: 'Delivered',
+  completed: 'Completed',
   cancelled: 'Cancelled',
 };
-const adminStatuses: AdminOrderStatus[] = ['received', 'preparing', 'out_for_delivery', 'delivered'];
+const adminStatuses: AdminOrderStatus[] = ['received', 'preparing', 'out_for_delivery', 'delivered', 'completed'];
 
 function AdminLoginScreen({ password, setPassword, onSubmit, pending, failed }: { password: string; setPassword: (value: string) => void; onSubmit: (event: React.FormEvent<HTMLFormElement>) => void; pending: boolean; failed: boolean }) {
   return <main className="admin-login-page flex min-h-[100dvh] items-center justify-center bg-[hsl(var(--primary))] px-4 py-10 text-[hsl(var(--primary-foreground))]">
@@ -1595,10 +1596,10 @@ function AdminPage() {
     (statusFilter === 'all' || order.status === statusFilter) &&
     (!normalizedSearch || [order.orderId, order.customerName, order.phone].some((value) => value.toLowerCase().includes(normalizedSearch))),
   );
-  const openCount = allOrders.filter((order) => order.status !== 'delivered' && order.status !== 'cancelled').length;
+  const openCount = allOrders.filter((order) => order.status !== 'delivered' && order.status !== 'completed' && order.status !== 'cancelled').length;
   const cookingCount = allOrders.filter((order) => order.status === 'preparing').length;
   const deliveryCount = allOrders.filter((order) => order.status === 'out_for_delivery').length;
-  const deliveredCount = allOrders.filter((order) => order.status === 'delivered').length;
+  const deliveredCount = allOrders.filter((order) => order.status === 'delivered' || order.status === 'completed').length;
 
   if (session.isLoading) return <main className="flex min-h-[100dvh] items-center justify-center bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"><p className="text-sm text-[hsl(var(--primary-foreground)/.65)]">Checking kitchen access…</p></main>;
   if (!authenticated) return <AdminLoginScreen password={password} setPassword={setPassword} onSubmit={submitLogin} pending={login.isPending} failed={login.isError} />;

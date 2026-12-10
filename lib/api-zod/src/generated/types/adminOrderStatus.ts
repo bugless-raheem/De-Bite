@@ -14,5 +14,6 @@ export const AdminOrderStatus = {
   preparing: 'preparing',
   out_for_delivery: 'out_for_delivery',
   delivered: 'delivered',
+  completed: 'completed',
   cancelled: 'cancelled',
 } as const;

@@ -441,7 +441,7 @@ components:
       properties:
         status:
           type: string
-          enum: [received, preparing, out_for_delivery, delivered]
+          enum: [received, preparing, out_for_delivery, delivered, completed]
       required: [status]
     AdminOrderItem:
       type: object
@@ -462,7 +462,7 @@ components:
         total: { type: number }
         status:
           type: string
-          enum: [received, preparing, out_for_delivery, delivered, cancelled]
+          enum: [received, preparing, out_for_delivery, delivered, completed, cancelled]
         createdAt: { type: ["string", "null"] }
         items:
           type: array

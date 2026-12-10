@@ -13,7 +13,7 @@ import { supabaseServiceRequest } from "../lib/supabase";
 import { ADMIN_COOKIE, SESSION_TTL_SECONDS, createSessionToken, hasAdminSession, requireAdmin, sameSecret } from "../lib/admin-auth";
 
 const router: IRouter = Router();
-const adminStatuses = ["received", "preparing", "out_for_delivery", "delivered", "cancelled"] as const;
+const adminStatuses = ["received", "preparing", "out_for_delivery", "delivered", "completed", "cancelled"] as const;
 
 type AdminStatus = (typeof adminStatuses)[number];
 type SupabaseOrderRow = {
@@ -38,12 +38,11 @@ function normalizeStatus(status: string): AdminStatus | null {
 }
 
 function toAdminStatus(status: string): AdminStatus {
-  // Keep 'cancelled' intact so cancelled orders still pass ListAdminOrdersResponse parsing
-  // instead of breaking the whole admin orders list.
   if (status === "cancelled") return "cancelled";
   if (status === "confirmed" || status === "ready" || status === "preparing") return "preparing";
   if (status === "out_for_delivery") return "out_for_delivery";
-  if (status === "completed" || status === "delivered") return "delivered";
+  if (status === "completed") return "completed";
+  if (status === "delivered") return "delivered";
   return "received";
 }
 

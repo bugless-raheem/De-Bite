@@ -319,7 +319,7 @@ export const ListAdminOrdersResponseItem = zod.object({
   "phone": zod.string(),
   "orderType": zod.string(),
   "total": zod.number(),
-  "status": zod.enum(['received', 'preparing', 'out_for_delivery', 'delivered', 'cancelled']),
+  "status": zod.enum(['received', 'preparing', 'out_for_delivery', 'delivered', 'completed', 'cancelled']),
   "createdAt": zod.string().nullable(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -338,7 +338,7 @@ export const UpdateAdminOrderStatusParams = zod.object({
 })
 
 export const UpdateAdminOrderStatusBody = zod.object({
-  "status": zod.enum(['received', 'preparing', 'out_for_delivery', 'delivered'])
+  "status": zod.enum(['received', 'preparing', 'out_for_delivery', 'delivered', 'completed'])
 })
 
 export const UpdateAdminOrderStatusResponse = zod.object({
@@ -347,7 +347,7 @@ export const UpdateAdminOrderStatusResponse = zod.object({
   "phone": zod.string(),
   "orderType": zod.string(),
   "total": zod.number(),
-  "status": zod.enum(['received', 'preparing', 'out_for_delivery', 'delivered', 'cancelled']),
+  "status": zod.enum(['received', 'preparing', 'out_for_delivery', 'delivered', 'completed', 'cancelled']),
   "createdAt": zod.string().nullable(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
