@@ -9,6 +9,11 @@ import {
 } from "@workspace/api-zod";
 import { z } from "zod";
 import { requireAdmin } from "../lib/admin-auth";
+import {
+  detectMenuImageContentType,
+  MAX_MENU_IMAGE_BYTES,
+  uploadMenuImage,
+} from "../lib/menu-image-upload";
 
 const router: IRouter = Router();
 
@@ -909,66 +914,58 @@ router.post("/admin/menu/images/upload", async (req, res): Promise<void> => {
     dataBase64: z.string().min(1).max(7_000_000),
   }).safeParse(req.body);
   if (!parsed.success) {
+    req.log.warn({ stage: "validation", status: 400, message: "Invalid image file metadata" }, "Menu image upload rejected");
     res.status(400).json({ error: "Invalid image file" });
     return;
   }
   if (!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(parsed.data.dataBase64)) {
+    req.log.warn({ stage: "validation", status: 400, message: "Invalid Base64 image data" }, "Menu image upload rejected");
     res.status(400).json({ error: "Invalid Base64 image data" });
     return;
   }
   const imageData = Buffer.from(parsed.data.dataBase64, "base64");
-  if (imageData.length === 0 || imageData.length > 5 * 1024 * 1024) {
+  if (imageData.length === 0 || imageData.length > MAX_MENU_IMAGE_BYTES) {
+    req.log.warn({ stage: "validation", status: 400, message: "Decoded image size is outside the allowed limit" }, "Menu image upload rejected");
     res.status(400).json({ error: "Image must be greater than 0 bytes and no larger than 5 MB" });
     return;
   }
-  const png = imageData.length >= 8 &&
-    imageData.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
-  const jpeg = imageData.length >= 3 &&
-    imageData[0] === 0xff && imageData[1] === 0xd8 && imageData[2] === 0xff;
-  const gif = imageData.length >= 6 &&
-    (imageData.subarray(0, 6).toString("ascii") === "GIF87a" ||
-      imageData.subarray(0, 6).toString("ascii") === "GIF89a");
-  const webp = imageData.length >= 12 &&
-    imageData.subarray(0, 4).toString("ascii") === "RIFF" &&
-    imageData.subarray(8, 12).toString("ascii") === "WEBP";
-  const detectedType =
-    png ? "image/png" :
-    jpeg ? "image/jpeg" :
-    gif ? "image/gif" :
-    webp ? "image/webp" : null;
+  const detectedType = detectMenuImageContentType(imageData);
   if (!detectedType || detectedType !== parsed.data.contentType) {
+    req.log.warn({ stage: "validation", status: 400, message: "Image content does not match declared format" }, "Menu image upload rejected");
     res.status(400).json({ error: "Image content does not match its declared format" });
     return;
   }
 
   const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const bucket = process.env.SUPABASE_MENU_BUCKET ?? "menu-items";
-  if (!supabaseUrl || !serviceRoleKey) {
-    res.status(503).json({ error: "Supabase Storage is not configured", configured: false });
+  const bucket = process.env.SUPABASE_MENU_BUCKET?.trim() || "menu-items";
+  const result = await uploadMenuImage(
+    supabaseUrl && serviceRoleKey ? { supabaseUrl, serviceRoleKey, bucket } : null,
+    parsed.data.fileName,
+    parsed.data.contentType,
+    imageData,
+  );
+  if (!result.ok) {
+    req.log.error({
+      stage: result.stage,
+      status: result.upstreamStatus ?? result.status,
+      message: result.message,
+    }, "Menu image upload failed");
+    res.status(result.status).json({
+      error: result.stage === "storage_response"
+        ? result.status === 503
+          ? result.message
+          : "Storage rejected the image"
+        : result.stage === "configuration"
+          ? result.message
+          : "Image storage request failed",
+      ...(result.stage === "configuration" ? { configured: false } : {}),
+    });
     return;
   }
 
-  const extension = parsed.data.contentType.split("/")[1] === "jpeg" ? "jpg" : parsed.data.contentType.split("/")[1];
-  const safeName = parsed.data.fileName.replace(/[^a-z0-9._-]/gi, "-").replace(/^-+|-+$/g, "").slice(0, 120);
-  const path = `${Date.now()}-${safeName || "menu-image"}.${extension}`;
-  const upload = await fetch(`${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeURIComponent(path)}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${serviceRoleKey}`,
-      apikey: serviceRoleKey,
-      "Content-Type": parsed.data.contentType,
-      "x-upsert": "false",
-    },
-    body: imageData,
-  });
-  if (!upload.ok) {
-    const message = (await upload.text()).slice(0, 300);
-    res.status(502).json({ error: "Image upload failed", details: message });
-    return;
-  }
-
-  res.status(201).json({ imageUrl: `${supabaseUrl}/storage/v1/object/public/${encodeURIComponent(bucket)}/${encodeURIComponent(path)}` });
+  req.log.info({ stage: "complete", status: 201 }, "Menu image uploaded");
+  res.status(201).json({ imageUrl: result.imageUrl });
 });
 
 export default router;

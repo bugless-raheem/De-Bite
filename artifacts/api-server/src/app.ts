@@ -53,9 +53,40 @@ app.use(express.urlencoded({ extended: true, limit: "7mb" }));
 
 app.use("/api", router);
 
-const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) {
     next(error);
+    return;
+  }
+
+  if (req.path === "/api/admin/menu/images/upload") {
+    const parserErrorType =
+      typeof error === "object" &&
+      error !== null &&
+      "type" in error &&
+      typeof error.type === "string"
+        ? error.type
+        : undefined;
+    if (parserErrorType === "entity.too.large" || parserErrorType === "entity.parse.failed") {
+      const tooLarge = parserErrorType === "entity.too.large";
+      const status = tooLarge ? 413 : 400;
+      logger.warn({
+        stage: "request_body",
+        status,
+        message: tooLarge ? "Image request body exceeds the allowed limit" : "Malformed JSON image request",
+      }, "Menu image request rejected");
+      res.status(status).json({
+        error: tooLarge ? "Image request is too large" : "Invalid image request body",
+      });
+      return;
+    }
+
+    logger.error({
+      stage: "request",
+      status: 500,
+      message: "Menu image request failed before upload validation",
+    }, "Menu image request failed");
+    res.status(500).json({ error: "Image upload request failed" });
     return;
   }
 

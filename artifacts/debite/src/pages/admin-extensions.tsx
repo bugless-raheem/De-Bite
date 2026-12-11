@@ -143,12 +143,19 @@ function MenuEditor({ item, onClose, onSaved }: { item: MenuItem | null; onClose
     const reader = new FileReader();
     reader.onload = async () => {
       try {
-        const dataBase64 = String(reader.result).split(",")[1];
+        const dataUrl = String(reader.result ?? "");
+        const separator = dataUrl.indexOf(",");
+        if (separator < 0) throw new Error("Could not read the selected image");
+        const dataBase64 = dataUrl.slice(separator + 1);
         const uploaded = await api<{ imageUrl: string }>("/api/admin/menu/images/upload", { method: "POST", body: JSON.stringify({ fileName: file.name, contentType: file.type, dataBase64 }) });
         setImage(uploaded.imageUrl);
         setPreview(uploaded.imageUrl);
       } catch (error) { toast({ title: "Image upload unavailable", description: String(error), variant: "destructive" }); }
       finally { setUploading(false); }
+    };
+    reader.onerror = () => {
+      setUploading(false);
+      toast({ title: "Image upload unavailable", description: "Could not read the selected image.", variant: "destructive" });
     };
     reader.readAsDataURL(file);
   };
