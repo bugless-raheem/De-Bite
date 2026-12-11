@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   detectMenuImageContentType,
+  getSupabaseProjectHostname,
   MAX_MENU_IMAGE_BYTES,
+  resolveMenuBucketName,
   sanitizeStorageError,
   uploadMenuImage,
 } from "../src/lib/menu-image-upload.ts";
@@ -29,6 +31,15 @@ test("detects JPEG, PNG, WebP, and GIF from image signatures", () => {
 
 test("preserves the five MiB decoded upload limit", () => {
   assert.equal(MAX_MENU_IMAGE_BYTES, 5 * 1024 * 1024);
+});
+
+test("uses a configured bucket and falls back only when it is blank or unset", () => {
+  assert.equal(resolveMenuBucketName(" custom-menu "), "custom-menu");
+  assert.equal(resolveMenuBucketName(""), "menu-items");
+  assert.equal(resolveMenuBucketName(undefined), "menu-items");
+  assert.equal(getSupabaseProjectHostname("https://project.supabase.co/"), "project.supabase.co");
+  assert.equal(getSupabaseProjectHostname(undefined), null);
+  assert.equal(getSupabaseProjectHostname("not a URL"), null);
 });
 
 test("uploads bytes with service credentials and the declared image content type", async () => {

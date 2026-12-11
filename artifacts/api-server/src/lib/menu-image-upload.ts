@@ -12,6 +12,19 @@ export type MenuImageUploadConfig = {
   bucket: string;
 };
 
+export function resolveMenuBucketName(configuredBucket: string | undefined): string {
+  return configuredBucket?.trim() || "menu-items";
+}
+
+export function getSupabaseProjectHostname(supabaseUrl: string | undefined): string | null {
+  if (!supabaseUrl) return null;
+  try {
+    return new URL(supabaseUrl).hostname;
+  } catch {
+    return null;
+  }
+}
+
 export type MenuImageUploadResult =
   | { ok: true; imageUrl: string }
   | {
@@ -82,17 +95,6 @@ function storageFailureStatus(upstreamStatus: number): number {
   if (upstreamStatus === 400 || upstreamStatus === 415) return 400;
   if ([401, 403, 404, 429].includes(upstreamStatus)) return 503;
   return 502;
-}
-
-function storageFailureMessage(upstreamStatus: number): string {
-  if (upstreamStatus === 413) return "Image exceeds the Storage upload limit";
-  if (upstreamStatus === 400 || upstreamStatus === 415) return "Storage rejected the image";
-  if (upstreamStatus === 401 || upstreamStatus === 403) {
-    return "Storage credentials or permissions are not configured correctly";
-  }
-  if (upstreamStatus === 404) return "The configured Storage bucket was not found";
-  if (upstreamStatus === 429) return "Image storage is temporarily rate limited";
-  return "Image storage is temporarily unavailable";
 }
 
 export async function uploadMenuImage(

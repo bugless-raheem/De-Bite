@@ -11,7 +11,9 @@ import { z } from "zod";
 import { requireAdmin } from "../lib/admin-auth";
 import {
   detectMenuImageContentType,
+  getSupabaseProjectHostname,
   MAX_MENU_IMAGE_BYTES,
+  resolveMenuBucketName,
   uploadMenuImage,
 } from "../lib/menu-image-upload";
 
@@ -938,7 +940,8 @@ router.post("/admin/menu/images/upload", async (req, res): Promise<void> => {
 
   const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const bucket = process.env.SUPABASE_MENU_BUCKET?.trim() || "menu-items";
+  const bucket = resolveMenuBucketName(process.env.SUPABASE_MENU_BUCKET);
+  const projectHostname = getSupabaseProjectHostname(supabaseUrl);
   const result = await uploadMenuImage(
     supabaseUrl && serviceRoleKey ? { supabaseUrl, serviceRoleKey, bucket } : null,
     parsed.data.fileName,
@@ -950,6 +953,8 @@ router.post("/admin/menu/images/upload", async (req, res): Promise<void> => {
       stage: result.stage,
       status: result.upstreamStatus ?? result.status,
       message: result.message,
+      bucket,
+      projectHostname,
     }, "Menu image upload failed");
     res.status(result.status).json({
       error: result.stage === "storage_response"
@@ -964,7 +969,7 @@ router.post("/admin/menu/images/upload", async (req, res): Promise<void> => {
     return;
   }
 
-  req.log.info({ stage: "complete", status: 201 }, "Menu image uploaded");
+  req.log.info({ stage: "complete", status: 201, bucket, projectHostname }, "Menu image uploaded");
   res.status(201).json({ imageUrl: result.imageUrl });
 });
 
