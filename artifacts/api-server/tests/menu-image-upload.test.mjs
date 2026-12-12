@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  checkStorageBucketAccess,
   detectMenuImageContentType,
   getSupabaseProjectHostname,
   MAX_MENU_IMAGE_BYTES,
@@ -60,12 +61,83 @@ test("uploads bytes with service credentials and the declared image content type
 
   assert.equal(result.ok, true);
   assert.match(result.imageUrl, /^https:\/\/project\.supabase\.co\/storage\/v1\/object\/public\/menu-items\//);
-  assert.match(requestUrl, /^https:\/\/project\.supabase\.co\/storage\/v1\/object\/menu-items\//);
+  const uploadUrl = new URL(requestUrl);
+  assert.equal(uploadUrl.origin, "https://project.supabase.co");
+  assert.match(uploadUrl.pathname, /^\/storage\/v1\/object\/menu-items\/\d+-menu-dish\.png\.png$/);
+  assert.equal(uploadUrl.search, "");
   assert.equal(requestOptions.method, "POST");
   assert.equal(requestOptions.headers["Content-Type"], "image/png");
   assert.equal(requestOptions.headers.apikey, config.serviceRoleKey);
   assert.equal(requestOptions.headers.Authorization, `Bearer ${config.serviceRoleKey}`);
   assert.deepEqual(requestOptions.body, imageData);
+});
+
+test("checks Storage buckets with service credentials and reports target membership only", async () => {
+  let requestUrl;
+  let requestOptions;
+  const result = await checkStorageBucketAccess(config, async (url, options) => {
+    requestUrl = url;
+    requestOptions = options;
+    return Response.json([
+      { id: "menu-items-id", name: "menu-items" },
+      { id: "other-id", name: "private-backups" },
+    ]);
+  });
+
+  assert.deepEqual(result, {
+    ok: true,
+    category: "bucket_accessible",
+    bucket: "menu-items",
+    bucketPresent: true,
+    projectHostname: "project.supabase.co",
+    endpoint: "https://project.supabase.co/storage/v1/bucket",
+  });
+  assert.equal(requestUrl, "https://project.supabase.co/storage/v1/bucket");
+  assert.equal(requestOptions.method, "GET");
+  assert.equal(requestOptions.headers.apikey, config.serviceRoleKey);
+  assert.equal(requestOptions.headers.Authorization, `Bearer ${config.serviceRoleKey}`);
+  assert.doesNotMatch(JSON.stringify(result), /test-service-role-secret|private-backups/);
+});
+
+test("distinguishes a missing bucket from credentials and project configuration failures", async () => {
+  const missingBucket = await checkStorageBucketAccess(config, async () =>
+    Response.json([{ id: "other-id", name: "other-bucket" }]),
+  );
+  assert.equal(missingBucket.ok, true);
+  assert.equal(missingBucket.category, "bucket_missing");
+  assert.equal(missingBucket.bucketPresent, false);
+
+  const rejectedCredentials = await checkStorageBucketAccess(config, async () =>
+    new Response("do not expose this body", { status: 401 }),
+  );
+  assert.equal(rejectedCredentials.ok, false);
+  assert.equal(rejectedCredentials.category, "incorrect_credentials");
+  assert.equal(rejectedCredentials.upstreamStatus, 401);
+  assert.doesNotMatch(JSON.stringify(rejectedCredentials), /test-service-role-secret|do not expose/);
+
+  const forbiddenCredentials = await checkStorageBucketAccess(config, async () =>
+    new Response(null, { status: 403 }),
+  );
+  assert.equal(forbiddenCredentials.ok, false);
+  assert.equal(forbiddenCredentials.category, "credentials_forbidden");
+
+  let called = false;
+  const badProjectUrl = await checkStorageBucketAccess(
+    { ...config, supabaseUrl: "https://project.supabase.co/storage/v1" },
+    async () => {
+      called = true;
+      return Response.json([]);
+    },
+  );
+  assert.equal(badProjectUrl.ok, false);
+  assert.equal(badProjectUrl.category, "incorrect_project_configuration");
+  assert.equal(called, false);
+
+  const missingEndpoint = await checkStorageBucketAccess(config, async () =>
+    new Response(null, { status: 404 }),
+  );
+  assert.equal(missingEndpoint.ok, false);
+  assert.equal(missingEndpoint.category, "endpoint_not_found");
 });
 
 test("returns a configuration failure without attempting Storage access", async () => {

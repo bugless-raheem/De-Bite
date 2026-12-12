@@ -12,6 +12,38 @@ export type MenuImageUploadConfig = {
   bucket: string;
 };
 
+export type StorageBucketCheckConfig = {
+  supabaseUrl?: string;
+  serviceRoleKey?: string;
+  bucket: string;
+};
+
+export type StorageBucketCheckResult =
+  | {
+      ok: true;
+      category: "bucket_accessible" | "bucket_missing";
+      bucket: string;
+      bucketPresent: boolean;
+      projectHostname: string;
+      endpoint: string;
+    }
+  | {
+      ok: false;
+      category:
+        | "missing_configuration"
+        | "incorrect_project_configuration"
+        | "incorrect_credentials"
+        | "credentials_forbidden"
+        | "endpoint_not_found"
+        | "storage_unavailable"
+        | "invalid_response"
+        | "storage_api_error";
+      bucket: string | null;
+      projectHostname: string | null;
+      endpoint?: string;
+      upstreamStatus?: number;
+    };
+
 export function resolveMenuBucketName(configuredBucket: string | undefined): string {
   return configuredBucket?.trim() || "menu-items";
 }
@@ -23,6 +55,127 @@ export function getSupabaseProjectHostname(supabaseUrl: string | undefined): str
   } catch {
     return null;
   }
+}
+
+export async function checkStorageBucketAccess(
+  config: StorageBucketCheckConfig | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<StorageBucketCheckResult> {
+  if (!config || !config.supabaseUrl || !config.serviceRoleKey) {
+    return {
+      ok: false,
+      category: "missing_configuration",
+      bucket: config?.bucket ?? null,
+      projectHostname: getSupabaseProjectHostname(config?.supabaseUrl),
+    };
+  }
+
+  let projectUrl: URL;
+  try {
+    projectUrl = new URL(config.supabaseUrl);
+  } catch {
+    return {
+      ok: false,
+      category: "incorrect_project_configuration",
+      bucket: config.bucket,
+      projectHostname: null,
+    };
+  }
+
+  if (
+    !["https:", "http:"].includes(projectUrl.protocol) ||
+    projectUrl.pathname !== "/" ||
+    projectUrl.search ||
+    projectUrl.hash
+  ) {
+    return {
+      ok: false,
+      category: "incorrect_project_configuration",
+      bucket: config.bucket,
+      projectHostname: projectUrl.hostname || null,
+    };
+  }
+
+  const endpoint = `${projectUrl.origin}/storage/v1/bucket`;
+  let response: Response;
+  try {
+    response = await fetchImpl(endpoint, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${config.serviceRoleKey}`,
+        apikey: config.serviceRoleKey,
+        Accept: "application/json",
+      },
+    });
+  } catch {
+    return {
+      ok: false,
+      category: "storage_unavailable",
+      bucket: config.bucket,
+      projectHostname: projectUrl.hostname,
+      endpoint,
+    };
+  }
+
+  if (!response.ok) {
+    const category =
+      response.status === 401
+        ? "incorrect_credentials"
+        : response.status === 403
+          ? "credentials_forbidden"
+          : response.status === 404
+            ? "endpoint_not_found"
+            : "storage_api_error";
+    return {
+      ok: false,
+      category,
+      bucket: config.bucket,
+      projectHostname: projectUrl.hostname,
+      endpoint,
+      upstreamStatus: response.status,
+    };
+  }
+
+  let buckets: unknown;
+  try {
+    buckets = await response.json();
+  } catch {
+    return {
+      ok: false,
+      category: "invalid_response",
+      bucket: config.bucket,
+      projectHostname: projectUrl.hostname,
+      endpoint,
+      upstreamStatus: response.status,
+    };
+  }
+
+  if (!Array.isArray(buckets)) {
+    return {
+      ok: false,
+      category: "invalid_response",
+      bucket: config.bucket,
+      projectHostname: projectUrl.hostname,
+      endpoint,
+      upstreamStatus: response.status,
+    };
+  }
+
+  const bucketPresent = buckets.some(
+    (bucket) =>
+      typeof bucket === "object" &&
+      bucket !== null &&
+      "name" in bucket &&
+      bucket.name === config.bucket,
+  );
+  return {
+    ok: true,
+    category: bucketPresent ? "bucket_accessible" : "bucket_missing",
+    bucket: config.bucket,
+    bucketPresent,
+    projectHostname: projectUrl.hostname,
+    endpoint,
+  };
 }
 
 export type MenuImageUploadResult =

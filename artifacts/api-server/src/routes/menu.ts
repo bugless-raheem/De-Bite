@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 import { requireAdmin } from "../lib/admin-auth";
 import {
+  checkStorageBucketAccess,
   detectMenuImageContentType,
   getSupabaseProjectHostname,
   MAX_MENU_IMAGE_BYTES,
@@ -856,6 +857,25 @@ function makeMenuId(name: string) {
   const slug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70);
   return `${slug || "menu-item"}-${Date.now().toString(36)}`;
 }
+
+router.get("/admin/menu/images/storage-check", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const bucket = resolveMenuBucketName(process.env.SUPABASE_MENU_BUCKET);
+  const result = await checkStorageBucketAccess({
+    supabaseUrl,
+    serviceRoleKey,
+    bucket,
+  });
+
+  req.log[result.ok ? "info" : "warn"](
+    result,
+    "Supabase Storage bucket check completed",
+  );
+  res.status(result.ok ? 200 : result.category === "missing_configuration" ? 503 : 502)
+    .json(result);
+});
 
 router.post("/admin/menu", async (req, res): Promise<void> => {
   if (!requireAdmin(req, res)) return;
