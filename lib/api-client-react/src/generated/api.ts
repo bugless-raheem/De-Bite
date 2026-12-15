@@ -22,12 +22,16 @@ import type {
 import type {
   AdminLoginInput,
   AdminLoginResult,
+  AdminNotification,
+  AdminNotificationPage,
   AdminOrder,
   AdminOrderStatusInput,
   AdminSession,
   CancelOrderInput,
   ErrorResponse,
   HealthStatus,
+  ListAdminNotificationsParams,
+  MarkAllAdminNotificationsRead200,
   MenuAvailabilityInput,
   MenuItem,
   NotFoundResponse,
@@ -939,6 +943,309 @@ export function useListAdminOrders<TData = Awaited<ReturnType<typeof listAdminOr
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getListAdminOrdersQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminNotificationsUrl = (params?: ListAdminNotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/notifications?${stringifiedParams}` : `/api/admin/notifications`
+}
+
+/**
+ * @summary List persisted admin notifications
+ */
+export const listAdminNotifications = async (params?: ListAdminNotificationsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminNotificationPage> => {
+
+  return customFetch<AdminNotificationPage>(getListAdminNotificationsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminNotificationsQueryKey = (params?: ListAdminNotificationsParams,) => {
+    return [
+    `/api/admin/notifications`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminNotifications>>, TError = ErrorType<ErrorResponse | UnauthorizedResponse>>(params?: ListAdminNotificationsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminNotificationsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminNotifications>>> = ({ signal }) => listAdminNotifications(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminNotifications>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminNotifications>>>
+export type ListAdminNotificationsQueryError = ErrorType<ErrorResponse | UnauthorizedResponse>
+
+
+/**
+ * @summary List persisted admin notifications
+ */
+
+export function useListAdminNotifications<TData = Awaited<ReturnType<typeof listAdminNotifications>>, TError = ErrorType<ErrorResponse | UnauthorizedResponse>>(
+ params?: ListAdminNotificationsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminNotificationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMarkAdminNotificationReadUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/notifications/${id}/read`
+}
+
+/**
+ * @summary Mark an admin notification as read
+ */
+export const markAdminNotificationRead = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<AdminNotification> => {
+
+  return customFetch<AdminNotification>(getMarkAdminNotificationReadUrl(id),
+  {
+    ...options,
+    method: 'PATCH'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkAdminNotificationReadMutationOptions = <TError = ErrorType<ErrorResponse | UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAdminNotificationRead>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markAdminNotificationRead>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['markAdminNotificationRead'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAdminNotificationRead>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  markAdminNotificationRead(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkAdminNotificationReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAdminNotificationRead>>>
+
+    export type MarkAdminNotificationReadMutationError = ErrorType<ErrorResponse | UnauthorizedResponse | NotFoundResponse>
+
+    /**
+ * @summary Mark an admin notification as read
+ */
+export const useMarkAdminNotificationRead = <TError = ErrorType<ErrorResponse | UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAdminNotificationRead>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markAdminNotificationRead>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getMarkAdminNotificationReadMutationOptions(options));
+    }
+
+export const getMarkAllAdminNotificationsReadUrl = () => {
+
+
+
+
+  return `/api/admin/notifications/read-all`
+}
+
+/**
+ * @summary Mark all unread admin notifications as read
+ */
+export const markAllAdminNotificationsRead = async ( options?: Parameters<typeof customFetch>[1]): Promise<MarkAllAdminNotificationsRead200> => {
+
+  return customFetch<MarkAllAdminNotificationsRead200>(getMarkAllAdminNotificationsReadUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkAllAdminNotificationsReadMutationOptions = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllAdminNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markAllAdminNotificationsRead>>, TError,void, TContext> => {
+
+const mutationKey = ['markAllAdminNotificationsRead'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAllAdminNotificationsRead>>, void> = () => {
+
+
+          return  markAllAdminNotificationsRead(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkAllAdminNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAllAdminNotificationsRead>>>
+
+    export type MarkAllAdminNotificationsReadMutationError = ErrorType<UnauthorizedResponse>
+
+    /**
+ * @summary Mark all unread admin notifications as read
+ */
+export const useMarkAllAdminNotificationsRead = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllAdminNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markAllAdminNotificationsRead>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getMarkAllAdminNotificationsReadMutationOptions(options));
+    }
+
+export const getStreamAdminNotificationsUrl = () => {
+
+
+
+
+  return `/api/admin/notifications/stream`
+}
+
+/**
+ * @summary Stream new admin notifications over Server-Sent Events
+ */
+export const streamAdminNotifications = async ( options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+
+  return customFetch<string>(getStreamAdminNotificationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getStreamAdminNotificationsQueryKey = () => {
+    return [
+    `/api/admin/notifications/stream`
+    ] as const;
+    }
+
+
+export const getStreamAdminNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof streamAdminNotifications>>, TError = ErrorType<ErrorResponse | UnauthorizedResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof streamAdminNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getStreamAdminNotificationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof streamAdminNotifications>>> = ({ signal }) => streamAdminNotifications({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof streamAdminNotifications>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type StreamAdminNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof streamAdminNotifications>>>
+export type StreamAdminNotificationsQueryError = ErrorType<ErrorResponse | UnauthorizedResponse>
+
+
+/**
+ * @summary Stream new admin notifications over Server-Sent Events
+ */
+
+export function useStreamAdminNotifications<TData = Awaited<ReturnType<typeof streamAdminNotifications>>, TError = ErrorType<ErrorResponse | UnauthorizedResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof streamAdminNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getStreamAdminNotificationsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

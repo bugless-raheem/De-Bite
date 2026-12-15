@@ -83,6 +83,16 @@ paths:
       operationId: createOrder
       tags: [orders]
       summary: Create an order before sending it to WhatsApp
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Reuse the same key when retrying the same checkout request.
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            pattern: "^[A-Za-z0-9._:-]+$"
       requestBody:
         required: true
         content:
@@ -92,6 +102,12 @@ paths:
       responses:
         "201":
           description: Created order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "200":
+          description: Existing order returned for an idempotent retry
           content:
             application/json:
               schema:
@@ -232,6 +248,110 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/AdminOrder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/notifications:
+    get:
+      operationId: listAdminNotifications
+      tags: [admin]
+      summary: List persisted admin notifications
+      parameters:
+        - name: beforeId
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Notification history and unread count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNotificationPage"
+        "400":
+          description: Invalid history cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/notifications/{id}/read:
+    patch:
+      operationId: markAdminNotificationRead
+      tags: [admin]
+      summary: Mark an admin notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNotification"
+        "400":
+          description: Invalid notification ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/notifications/read-all:
+    post:
+      operationId: markAllAdminNotificationsRead
+      tags: [admin]
+      summary: Mark all unread admin notifications as read
+      responses:
+        "200":
+          description: Number of notifications marked as read
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  updated: { type: number, multipleOf: 1, minimum: 0 }
+                required: [updated]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/notifications/stream:
+    get:
+      operationId: streamAdminNotifications
+      tags: [admin]
+      summary: Stream new admin notifications over Server-Sent Events
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Notification cursor used to replay events after reconnecting.
+          schema:
+            type: number
+            multipleOf: 1
+            minimum: 1
+      responses:
+        "200":
+          description: Authenticated server-sent notification events
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-event-data-schema:
+                $ref: "#/components/schemas/AdminNotificationEvent"
+        "400":
+          description: Invalid event cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /admin/orders/{orderId}/status:
@@ -469,3 +589,42 @@ components:
           items:
             $ref: "#/components/schemas/AdminOrderItem"
       required: [orderId, customerName, phone, orderType, total, status, createdAt, items]
+    AdminNotification:
+      type: object
+      properties:
+        id: { type: number, multipleOf: 1 }
+        type:
+          type: string
+          enum: [new_order, payment_successful, payment_failed, order_cancelled, order_status_updated]
+        orderId: { type: string }
+        title: { type: string }
+        description: { type: string }
+        customerName: { type: ["string", "null"] }
+        orderTotal: { type: ["number", "null"] }
+        orderStatus: { type: string }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: ["string", "null"], format: date-time }
+      required: [id, type, orderId, title, description, customerName, orderTotal, orderStatus, createdAt, readAt]
+    AdminNotificationPage:
+      type: object
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminNotification"
+        unreadCount: { type: number, multipleOf: 1, minimum: 0 }
+        hasMore: { type: boolean }
+        nextBeforeId: { type: ["number", "null"], multipleOf: 1 }
+      required: [notifications, unreadCount, hasMore, nextBeforeId]
+    AdminNotificationEvent:
+      oneOf:
+        - type: object
+          properties:
+            kind: { type: string, enum: [created] }
+            notification:
+              $ref: "#/components/schemas/AdminNotification"
+          required: [kind, notification]
+        - type: object
+          properties:
+            kind: { type: string, enum: [changed] }
+          required: [kind]

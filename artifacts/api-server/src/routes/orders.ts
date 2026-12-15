@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { db, menuItemsTable, ordersTable } from "@workspace/db";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { adminNotificationsTable, db, menuItemsTable, ordersTable } from "@workspace/db";
 import {
   CancelOrderBody,
   CancelOrderResponse,
@@ -18,6 +18,14 @@ import {
 } from "@workspace/api-zod";
 import { supabaseServiceRequest } from "../lib/supabase";
 import { requireAdmin } from "../lib/admin-auth";
+import {
+  assertOrderRequestMatches,
+  IdempotencyKeyReuseError,
+  orderRequestFingerprint,
+  validateIdempotencyKey,
+} from "../lib/idempotency";
+import { persistIdempotentOrder } from "../lib/idempotent-order";
+import { newOrderNotificationData } from "../lib/new-order-notification";
 
 const router: IRouter = Router();
 
@@ -39,8 +47,18 @@ type SupabaseTrackOrderItemRow = {
 
 function formatOrder(order: typeof ordersTable.$inferSelect) {
   return {
-    ...order,
+    id: order.id,
     createdAt: order.createdAt.toISOString(),
+    customerName: order.customerName,
+    phone: order.phone,
+    orderType: order.orderType,
+    address: order.address,
+    lines: order.lines,
+    subtotal: order.subtotal,
+    deliveryFee: order.deliveryFee,
+    total: order.total,
+    paymentConfirmed: order.paymentConfirmed,
+    status: order.status,
   };
 }
 
@@ -123,9 +141,33 @@ router.get("/orders", async (req, res): Promise<void> => {
 });
 
 router.post("/orders", async (req, res): Promise<void> => {
+  const keyResult = validateIdempotencyKey(req.get("Idempotency-Key"));
+  if (!keyResult.ok) {
+    res.status(400).json({ error: keyResult.error });
+    return;
+  }
+
   const parsed = CreateOrderBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const idempotencyKey = keyResult.key;
+  const requestFingerprint = orderRequestFingerprint(parsed.data);
+  const [existingOrder] = await db
+    .select()
+    .from(ordersTable)
+    .where(eq(ordersTable.idempotencyKey, idempotencyKey))
+    .limit(1);
+  if (existingOrder) {
+    try {
+      assertOrderRequestMatches(existingOrder, requestFingerprint);
+    } catch (error) {
+      if (!(error instanceof IdempotencyKeyReuseError)) throw error;
+      res.status(409).json({ error: error.message });
+      return;
+    }
+    res.status(200).json(CreateOrderResponse.parse(formatOrder(existingOrder)));
     return;
   }
   const itemIds = Array.from(new Set(parsed.data.lines.map((line) => line.itemId)));
@@ -186,26 +228,84 @@ router.post("/orders", async (req, res): Promise<void> => {
   const total = subtotal + deliveryFee;
 
   const id = `DB-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-  const [order] = await db
-    .insert(ordersTable)
-    .values({
-      id,
-      customerName: parsed.data.customerName,
-      phone: parsed.data.phone,
-      orderType: parsed.data.orderType,
-      address: parsed.data.address ?? null,
-      lines: serverLines,
-      subtotal,
-      deliveryFee,
-      total,
-      paymentConfirmed: false,
-      status: "received",
-    })
-    .returning();
+  let created: { order: typeof ordersTable.$inferSelect; isNew: boolean };
+  try {
+    created = await db.transaction(async (transaction) => {
+      const orderValues = {
+        id,
+        idempotencyKey,
+        customerName: parsed.data.customerName,
+        phone: parsed.data.phone,
+        orderType: parsed.data.orderType,
+        address: parsed.data.address ?? null,
+        lines: serverLines,
+        subtotal,
+        deliveryFee,
+        total,
+        paymentConfirmed: false,
+        status: "received",
+      };
 
-  const formatted = formatOrder(order);
-  req.log.info({ orderId: id, total: order.total }, "New order created");
-  res.status(201).json(CreateOrderResponse.parse(formatted));
+      return persistIdempotentOrder(
+        {
+          findByIdempotencyKey: async (key) => {
+            const [order] = await transaction
+              .select()
+              .from(ordersTable)
+              .where(eq(ordersTable.idempotencyKey, key))
+              .limit(1);
+            return order;
+          },
+          insertOrder: async (values) => {
+            const [order] = await transaction
+              .insert(ordersTable)
+              .values(values)
+              .onConflictDoNothing({ target: ordersTable.idempotencyKey })
+              .returning();
+            return order;
+          },
+          insertNotification: async (order) => {
+            // Hold the lock through commit so notification IDs follow commit order.
+            await transaction.execute(sql`select pg_advisory_xact_lock(1145391689, 1413822036)`);
+            const [notification] = await transaction
+              .insert(adminNotificationsTable)
+              .values(newOrderNotificationData(order))
+              .onConflictDoNothing({
+                target: [adminNotificationsTable.orderId, adminNotificationsTable.type],
+              })
+              .returning();
+            return notification;
+          },
+          publishNotification: async (notification) => {
+            await transaction.execute(sql`
+              select pg_notify(
+                'debite_admin_notifications',
+                ${JSON.stringify({ kind: "created", notificationId: notification.id })}
+              )
+            `);
+          },
+        },
+        {
+          key: idempotencyKey,
+          fingerprint: requestFingerprint,
+          orderValues,
+          fingerprintOrder: (order) => order,
+        },
+      );
+    });
+  } catch (error) {
+    if (!(error instanceof IdempotencyKeyReuseError)) throw error;
+    res.status(409).json({ error: error.message });
+    return;
+  }
+
+  const formatted = formatOrder(created.order);
+  if (created.isNew) {
+    req.log.info({ orderId: created.order.id, total: created.order.total }, "New order created");
+  } else {
+    req.log.info({ orderId: created.order.id }, "Returned existing order for a retried request");
+  }
+  res.status(created.isNew ? 201 : 200).json(CreateOrderResponse.parse(formatted));
 });
 
 router.post("/orders/track", async (req, res): Promise<void> => {

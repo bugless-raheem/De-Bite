@@ -94,6 +94,17 @@ export const ListOrdersResponse = zod.array(ListOrdersResponseItem)
 /**
  * @summary Create an order before sending it to WhatsApp
  */
+export const createOrderHeaderIdempotencyKeyMin = 8;
+export const createOrderHeaderIdempotencyKeyMax = 128;
+
+
+export const createOrderHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9._:-]+$');
+
+
+export const CreateOrderHeader = zod.object({
+  "Idempotency-Key": zod.string().min(createOrderHeaderIdempotencyKeyMin).max(createOrderHeaderIdempotencyKeyMax).regex(createOrderHeaderIdempotencyKeyRegExp).optional().describe('Reuse the same key when retrying the same checkout request.')
+})
+
 export const createOrderBodyCustomerNameMin = 2;
 
 export const createOrderBodyPhoneMin = 7;
@@ -328,6 +339,99 @@ export const ListAdminOrdersResponseItem = zod.object({
 }))
 })
 export const ListAdminOrdersResponse = zod.array(ListAdminOrdersResponseItem)
+
+
+/**
+ * @summary List persisted admin notifications
+ */
+
+
+
+export const ListAdminNotificationsQueryParams = zod.object({
+  "beforeId": zod.coerce.number().int().min(1).optional()
+})
+
+export const listAdminNotificationsResponseNotificationsItemIdMultipleOf = 1;
+
+export const listAdminNotificationsResponseUnreadCountMin = 0;
+export const listAdminNotificationsResponseUnreadCountMultipleOf = 1;
+
+export const listAdminNotificationsResponseNextBeforeIdMultipleOf = 1;
+
+
+
+export const ListAdminNotificationsResponse = zod.object({
+  "notifications": zod.array(zod.object({
+  "id": zod.number().multipleOf(listAdminNotificationsResponseNotificationsItemIdMultipleOf),
+  "type": zod.enum(['new_order', 'payment_successful', 'payment_failed', 'order_cancelled', 'order_status_updated']),
+  "orderId": zod.string(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "customerName": zod.string().nullable(),
+  "orderTotal": zod.number().nullable(),
+  "orderStatus": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "readAt": zod.coerce.date().nullable()
+})),
+  "unreadCount": zod.number().min(listAdminNotificationsResponseUnreadCountMin).multipleOf(listAdminNotificationsResponseUnreadCountMultipleOf),
+  "hasMore": zod.boolean(),
+  "nextBeforeId": zod.number().multipleOf(listAdminNotificationsResponseNextBeforeIdMultipleOf).nullable()
+})
+
+
+/**
+ * @summary Mark an admin notification as read
+ */
+
+
+
+export const MarkAdminNotificationReadParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const markAdminNotificationReadResponseIdMultipleOf = 1;
+
+
+
+export const MarkAdminNotificationReadResponse = zod.object({
+  "id": zod.number().multipleOf(markAdminNotificationReadResponseIdMultipleOf),
+  "type": zod.enum(['new_order', 'payment_successful', 'payment_failed', 'order_cancelled', 'order_status_updated']),
+  "orderId": zod.string(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "customerName": zod.string().nullable(),
+  "orderTotal": zod.number().nullable(),
+  "orderStatus": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "readAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Mark all unread admin notifications as read
+ */
+export const markAllAdminNotificationsReadResponseUpdatedMin = 0;
+export const markAllAdminNotificationsReadResponseUpdatedMultipleOf = 1;
+
+
+
+export const MarkAllAdminNotificationsReadResponse = zod.object({
+  "updated": zod.number().min(markAllAdminNotificationsReadResponseUpdatedMin).multipleOf(markAllAdminNotificationsReadResponseUpdatedMultipleOf)
+})
+
+
+/**
+ * @summary Stream new admin notifications over Server-Sent Events
+ */
+export const streamAdminNotificationsHeaderLastEventIDMultipleOf = 1;
+
+
+
+export const StreamAdminNotificationsHeader = zod.object({
+  "Last-Event-ID": zod.number().min(1).multipleOf(streamAdminNotificationsHeaderLastEventIDMultipleOf).optional().describe('Notification cursor used to replay events after reconnecting.')
+})
+
+export const StreamAdminNotificationsResponse = zod.unknown()
 
 
 /**

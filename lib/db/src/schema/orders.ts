@@ -1,4 +1,4 @@
-import { boolean, jsonb, real, text, timestamp, pgTable } from "drizzle-orm/pg-core";
+import { boolean, jsonb, real, text, timestamp, pgTable, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -12,6 +12,7 @@ export type OrderLineRecord = {
 
 export const ordersTable = pgTable("orders", {
   id: text("id").primaryKey(),
+  idempotencyKey: text("idempotency_key"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   customerName: text("customer_name").notNull(),
   phone: text("phone").notNull(),
@@ -23,7 +24,9 @@ export const ordersTable = pgTable("orders", {
   total: real("total").notNull(),
   paymentConfirmed: boolean("payment_confirmed").notNull().default(false),
   status: text("status").notNull().default("received"),
-});
+}, (table) => [
+  uniqueIndex("orders_idempotency_key_unique").on(table.idempotencyKey),
+]);
 
 export const insertOrderSchema = createInsertSchema(ordersTable).omit({
   createdAt: true,

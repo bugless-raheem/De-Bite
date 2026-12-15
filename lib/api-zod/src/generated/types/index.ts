@@ -8,6 +8,10 @@
 
 export * from './adminLoginInput';
 export * from './adminLoginResult';
+export * from './adminNotification';
+export * from './adminNotificationEvent';
+export * from './adminNotificationPage';
+export * from './adminNotificationType';
 export * from './adminOrder';
 export * from './adminOrderItem';
 export * from './adminOrderItemCustomizations';
@@ -18,6 +22,8 @@ export * from './adminSession';
 export * from './cancelOrderInput';
 export * from './errorResponse';
 export * from './healthStatus';
+export * from './listAdminNotificationsParams';
+export * from './markAllAdminNotificationsRead200';
 export * from './menuAvailabilityInput';
 export * from './menuItem';
 export * from './menuOption';

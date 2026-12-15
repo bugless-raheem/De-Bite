@@ -216,6 +216,49 @@ export interface AdminOrder {
   items: AdminOrderItem[];
 }
 
+export type AdminNotificationType = typeof AdminNotificationType[keyof typeof AdminNotificationType];
+
+
+export const AdminNotificationType = {
+  new_order: 'new_order',
+  payment_successful: 'payment_successful',
+  payment_failed: 'payment_failed',
+  order_cancelled: 'order_cancelled',
+  order_status_updated: 'order_status_updated',
+} as const;
+
+export interface AdminNotification {
+  id: number;
+  type: AdminNotificationType;
+  orderId: string;
+  title: string;
+  description: string;
+  /** @nullable */
+  customerName: string | null;
+  /** @nullable */
+  orderTotal: number | null;
+  orderStatus: string;
+  createdAt: string;
+  /** @nullable */
+  readAt: string | null;
+}
+
+export interface AdminNotificationPage {
+  notifications: AdminNotification[];
+  /** @minimum 0 */
+  unreadCount: number;
+  hasMore: boolean;
+  /** @nullable */
+  nextBeforeId: number | null;
+}
+
+export type AdminNotificationEvent = {
+  kind: 'created';
+  notification: AdminNotification;
+} | {
+  kind: 'changed';
+};
+
 /**
  * Resource not found
  */
@@ -225,4 +268,16 @@ export type NotFoundResponse = ErrorResponse;
  * Admin authentication required
  */
 export type UnauthorizedResponse = ErrorResponse;
+
+export type ListAdminNotificationsParams = {
+/**
+ * @minimum 1
+ */
+beforeId?: number;
+};
+
+export type MarkAllAdminNotificationsRead200 = {
+  /** @minimum 0 */
+  updated: number;
+};
 
