@@ -4413,14 +4413,21 @@ function AdminPage() {
     });
   const allOrders = orders.data ?? [];
   const normalizedSearch = search.trim().toLowerCase();
-  const visibleOrders = allOrders.filter(
-    (order) =>
-      (statusFilter === "all" || order.status === statusFilter) &&
-      (!normalizedSearch ||
-        [order.orderId, order.customerName, order.phone].some((value) =>
-          value.toLowerCase().includes(normalizedSearch),
-        )),
-  );
+  const visibleOrders = allOrders.filter((order) => {
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "completed"
+        ? order.status === "completed" || order.status === "delivered"
+        : order.status === statusFilter);
+
+    const matchesSearch =
+      !normalizedSearch ||
+      [order.orderId, order.customerName, order.phone].some((value) =>
+        value.toLowerCase().includes(normalizedSearch),
+      );
+
+    return matchesStatus && matchesSearch;
+  });
   const openCount = allOrders.filter(
     (order) =>
       order.status !== "delivered" &&

@@ -9,13 +9,18 @@ export const menuItemsTable = pgTable("menu_items", {
   description: text("description").notNull(),
   price: real("price").notNull(),
   image: text("image").notNull(),
-  options: jsonb("options").$type<Array<{
-    label: string;
-    values: string[];
-    prices: Record<string, number>;
-  }>>().notNull(),
+  options: jsonb("options")
+    .$type<
+      Array<{
+        label: string;
+        values: string[];
+        prices: Record<string, number>;
+      }>
+    >()
+    .notNull(),
   available: boolean("available").notNull().default(true),
   featured: boolean("featured").notNull().default(false),
+  deleted: boolean("deleted").notNull().default(false),
 });
 
 export const insertMenuItemSchema = createInsertSchema(menuItemsTable).omit({

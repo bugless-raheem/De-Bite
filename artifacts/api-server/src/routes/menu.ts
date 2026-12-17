@@ -669,8 +669,7 @@ const seedMenu: Array<typeof menuItemsTable.$inferInsert> = [
     id: "lemon-herb-salmon",
     name: "Lemon Herb Salmon",
     category: "Grills",
-    description:
-      "Grilled salmon with lemon, garden herbs and seasonal greens.",
+    description: "Grilled salmon with lemon, garden herbs and seasonal greens.",
     price: 8200,
     image:
       "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=900&q=85",
@@ -747,7 +746,11 @@ const MENU_CACHE_TTL_MS = 5 * 60_000;
 
 async function loadMenuItems() {
   await ensureMenuSeed();
-  const items = await db.select().from(menuItemsTable);
+  const items = await db
+    .select()
+    .from(menuItemsTable)
+    .where(eq(menuItemsTable.deleted, false));
+
   return ListMenuResponse.parse(items);
 }
 
@@ -839,11 +842,15 @@ const MenuInput = z.object({
   image: z.string().url().or(z.literal("")),
   available: z.boolean().default(true),
   featured: z.boolean().default(false),
-  options: z.array(z.object({
-    label: z.string().trim().min(1).max(80),
-    values: z.array(z.string().trim().min(1).max(80)).min(1),
-    prices: z.record(z.string(), z.number()),
-  })).default([]),
+  options: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(80),
+        values: z.array(z.string().trim().min(1).max(80)).min(1),
+        prices: z.record(z.string(), z.number()),
+      }),
+    )
+    .default([]),
 });
 
 function invalidateMenuCache() {
@@ -854,40 +861,60 @@ function invalidateMenuCache() {
 }
 
 function makeMenuId(name: string) {
-  const slug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70);
+  const slug = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 70);
   return `${slug || "menu-item"}-${Date.now().toString(36)}`;
 }
 
-router.get("/admin/menu/images/storage-check", async (req, res): Promise<void> => {
-  if (!requireAdmin(req, res)) return;
-  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const bucket = resolveMenuBucketName(process.env.SUPABASE_MENU_BUCKET);
-  const result = await checkStorageBucketAccess({
-    supabaseUrl,
-    serviceRoleKey,
-    bucket,
-  });
+router.get(
+  "/admin/menu/images/storage-check",
+  async (req, res): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const bucket = resolveMenuBucketName(process.env.SUPABASE_MENU_BUCKET);
+    const result = await checkStorageBucketAccess({
+      supabaseUrl,
+      serviceRoleKey,
+      bucket,
+    });
 
-  req.log[result.ok ? "info" : "warn"](
-    result,
-    "Supabase Storage bucket check completed",
-  );
-  res.status(result.ok ? 200 : result.category === "missing_configuration" ? 503 : 502)
-    .json(result);
-});
+    req.log[result.ok ? "info" : "warn"](
+      result,
+      "Supabase Storage bucket check completed",
+    );
+    res
+      .status(
+        result.ok
+          ? 200
+          : result.category === "missing_configuration"
+            ? 503
+            : 502,
+      )
+      .json(result);
+  },
+);
 
 router.post("/admin/menu", async (req, res): Promise<void> => {
   if (!requireAdmin(req, res)) return;
   const parsed = MenuInput.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid menu item", details: parsed.error.issues });
+    res
+      .status(400)
+      .json({ error: "Invalid menu item", details: parsed.error.issues });
     return;
   }
-  const [created] = await db.insert(menuItemsTable).values({
-    id: makeMenuId(parsed.data.name),
-    ...parsed.data,
-  }).returning();
+  const [created] = await db
+    .insert(menuItemsTable)
+    .values({
+      id: makeMenuId(parsed.data.name),
+      ...parsed.data,
+    })
+    .returning();
   invalidateMenuCache();
   req.log.info({ menuItemId: created.id }, "Menu item created");
   res.status(201).json(ListMenuResponse.element.parse(created));
@@ -897,11 +924,17 @@ router.patch("/admin/menu/:id", async (req, res): Promise<void> => {
   if (!requireAdmin(req, res)) return;
   const parsed = MenuInput.partial().safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid menu item", details: parsed.error.issues });
+    res
+      .status(400)
+      .json({ error: "Invalid menu item", details: parsed.error.issues });
     return;
   }
   const id = String(req.params.id);
-  const [updated] = await db.update(menuItemsTable).set(parsed.data).where(eq(menuItemsTable.id, id)).returning();
+  const [updated] = await db
+    .update(menuItemsTable)
+    .set(parsed.data)
+    .where(eq(menuItemsTable.id, id))
+    .returning();
   if (!updated) {
     res.status(404).json({ error: "Menu item not found" });
     return;
@@ -916,7 +949,7 @@ router.delete("/admin/menu/:id", async (req, res): Promise<void> => {
   const id = String(req.params.id);
   const [deactivated] = await db
     .update(menuItemsTable)
-    .set({ available: false })
+    .set({ deleted: true })
     .where(eq(menuItemsTable.id, id))
     .returning();
   if (!deactivated) {
@@ -930,31 +963,76 @@ router.delete("/admin/menu/:id", async (req, res): Promise<void> => {
 
 router.post("/admin/menu/images/upload", async (req, res): Promise<void> => {
   if (!requireAdmin(req, res)) return;
-  const parsed = z.object({
-    fileName: z.string().trim().min(1).max(180),
-    contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
-    dataBase64: z.string().min(1).max(7_000_000),
-  }).safeParse(req.body);
+  const parsed = z
+    .object({
+      fileName: z.string().trim().min(1).max(180),
+      contentType: z.enum([
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+      ]),
+      dataBase64: z.string().min(1).max(7_000_000),
+    })
+    .safeParse(req.body);
   if (!parsed.success) {
-    req.log.warn({ stage: "validation", status: 400, message: "Invalid image file metadata" }, "Menu image upload rejected");
+    req.log.warn(
+      {
+        stage: "validation",
+        status: 400,
+        message: "Invalid image file metadata",
+      },
+      "Menu image upload rejected",
+    );
     res.status(400).json({ error: "Invalid image file" });
     return;
   }
-  if (!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(parsed.data.dataBase64)) {
-    req.log.warn({ stage: "validation", status: 400, message: "Invalid Base64 image data" }, "Menu image upload rejected");
+  if (
+    !/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
+      parsed.data.dataBase64,
+    )
+  ) {
+    req.log.warn(
+      {
+        stage: "validation",
+        status: 400,
+        message: "Invalid Base64 image data",
+      },
+      "Menu image upload rejected",
+    );
     res.status(400).json({ error: "Invalid Base64 image data" });
     return;
   }
   const imageData = Buffer.from(parsed.data.dataBase64, "base64");
   if (imageData.length === 0 || imageData.length > MAX_MENU_IMAGE_BYTES) {
-    req.log.warn({ stage: "validation", status: 400, message: "Decoded image size is outside the allowed limit" }, "Menu image upload rejected");
-    res.status(400).json({ error: "Image must be greater than 0 bytes and no larger than 5 MB" });
+    req.log.warn(
+      {
+        stage: "validation",
+        status: 400,
+        message: "Decoded image size is outside the allowed limit",
+      },
+      "Menu image upload rejected",
+    );
+    res
+      .status(400)
+      .json({
+        error: "Image must be greater than 0 bytes and no larger than 5 MB",
+      });
     return;
   }
   const detectedType = detectMenuImageContentType(imageData);
   if (!detectedType || detectedType !== parsed.data.contentType) {
-    req.log.warn({ stage: "validation", status: 400, message: "Image content does not match declared format" }, "Menu image upload rejected");
-    res.status(400).json({ error: "Image content does not match its declared format" });
+    req.log.warn(
+      {
+        stage: "validation",
+        status: 400,
+        message: "Image content does not match declared format",
+      },
+      "Menu image upload rejected",
+    );
+    res
+      .status(400)
+      .json({ error: "Image content does not match its declared format" });
     return;
   }
 
@@ -963,33 +1041,42 @@ router.post("/admin/menu/images/upload", async (req, res): Promise<void> => {
   const bucket = resolveMenuBucketName(process.env.SUPABASE_MENU_BUCKET);
   const projectHostname = getSupabaseProjectHostname(supabaseUrl);
   const result = await uploadMenuImage(
-    supabaseUrl && serviceRoleKey ? { supabaseUrl, serviceRoleKey, bucket } : null,
+    supabaseUrl && serviceRoleKey
+      ? { supabaseUrl, serviceRoleKey, bucket }
+      : null,
     parsed.data.fileName,
     parsed.data.contentType,
     imageData,
   );
   if (!result.ok) {
-    req.log.error({
-      stage: result.stage,
-      status: result.upstreamStatus ?? result.status,
-      message: result.message,
-      bucket,
-      projectHostname,
-    }, "Menu image upload failed");
+    req.log.error(
+      {
+        stage: result.stage,
+        status: result.upstreamStatus ?? result.status,
+        message: result.message,
+        bucket,
+        projectHostname,
+      },
+      "Menu image upload failed",
+    );
     res.status(result.status).json({
-      error: result.stage === "storage_response"
-        ? result.status === 503
-          ? result.message
-          : "Storage rejected the image"
-        : result.stage === "configuration"
-          ? result.message
-          : "Image storage request failed",
+      error:
+        result.stage === "storage_response"
+          ? result.status === 503
+            ? result.message
+            : "Storage rejected the image"
+          : result.stage === "configuration"
+            ? result.message
+            : "Image storage request failed",
       ...(result.stage === "configuration" ? { configured: false } : {}),
     });
     return;
   }
 
-  req.log.info({ stage: "complete", status: 201, bucket, projectHostname }, "Menu image uploaded");
+  req.log.info(
+    { stage: "complete", status: 201, bucket, projectHostname },
+    "Menu image uploaded",
+  );
   res.status(201).json({ imageUrl: result.imageUrl });
 });
 
